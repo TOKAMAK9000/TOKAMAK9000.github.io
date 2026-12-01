@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />            
+    <meta http-equiv="Cache-Control" content="no-transform" />
+    <meta http-equiv="Cache-Control" content="no-siteapp" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="referrer" content="origin-when-cross-origin" />
+    <title>Grok Build 是如何工作的（二）：模型调用 - tokamak9000 - 博客园</title>
+    
+    <meta name="description" content="上一章说明了三层循环。本章说明 L3 内的一次模型调用：请求如何组装、如何发 HTTP 并处理流式响应、结果如何写回、默认使用哪一类 API，以及 Session 与模型调用层的边界。 Copiloted by Grok Build. 一次模型调用的流程 1. 确定本轮请求附带内容 Turn 在调用" />    
+    <meta property="og:description" content="上一章说明了三层循环。本章说明 L3 内的一次模型调用：请求如何组装、如何发 HTTP 并处理流式响应、结果如何写回、默认使用哪一类 API，以及 Session 与模型调用层的边界。 Copiloted by Grok Build. 一次模型调用的流程 1. 确定本轮请求附带内容 Turn 在调用" />
+    <meta property="og:image" content="https://assets.cnblogs.com/images/wechat-share.jpg" />
+    <meta property="bytedance:published_time" content="2026-08-05T22:56:54+08:00" />
+    
+    <link rel="stylesheet" href="/css/blog-common.min.css?v=6O_Ku8w_jYd3yw2BX9ElmxGv25AYbAQ-F6ZeOeZfxYc" />
+    
+    <link id="highlighter-theme-cnblogs" type="text/css" rel="stylesheet" href="/css/hljs/cnblogs.css?v=5J1NDtbnnIr2Rc2SdhEMlMxD4l9Eydj88B31E7_NhS4" />
+    <link type="text/css" rel="stylesheet" href="https://www.cnblogs.com/tokamak9000/custom.css?v=Hu/UAswMYr7NqEdo2WWoymEl6F0=" />
+    
+    <link id="mobile-style" media="only screen and (max-width: 767px)" type="text/css" rel="stylesheet" href="/css/mobile-common.min.css?v=a5tjm35tHR3Bq88JZf8V-jiXDhgs5wg823qWgRI6uRY" />
+    
+    <link id="favicon" rel="icon" type="image/x-icon" sizes="32x32" href="https://assets.cnblogs.com/favicon_v3_3.ico" />
+    <link id="favicon_svg" rel="icon" type="image/svg+xml" href="https://assets.cnblogs.com/favicon_v3_3.svg" />
+    <link rel="apple-touch-icon" href="https://assets.cnblogs.com/apple-touch-icon.png?v=2" />
+    <link rel="canonical" href="https://www.cnblogs.com/tokamak9000/p/22259230" />
+    <link type="application/rss+xml" rel="alternate" href="https://www.cnblogs.com/tokamak9000/rss" />
+    <link type="application/rsd+xml" rel="EditURI" href="https://www.cnblogs.com/tokamak9000/rsd.xml" />
+    <link type="application/wlwmanifest+xml" rel="wlwmanifest" href="https://www.cnblogs.com/tokamak9000/wlwmanifest.xml" />
+    
+    <script type="application/ld&#x2B;json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BlogPosting",
+      "@id": "https://www.cnblogs.com/tokamak9000/p/22259230",
+      "headline": "Grok Build 是如何工作的（二）：模型调用",
+      "description": "上一章说明了三层循环。本章说明 L3 内的一次模型调用：请求如何组装、如何发 HTTP 并处理流式响应、结果如何写回、默认使用哪一类 API，以及 Session 与模型调用层的边界。 Copiloted by Grok Build. 一次模型调用的流程 1. 确定本轮请求附带内容 Turn 在调用",
+      "image": [
+        
+      ],
+      "author": {
+        "@type": "Person",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "url": "https://www.cnblogs.com/tokamak9000/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.cnblogs.com/",
+        "name": "博客园",
+        "url": "https://www.cnblogs.com/"
+      },
+      "datePublished": "2026-08-05T22:57:00.0000000&#x2B;08:00",
+      "dateModified": "2026-08-05T22:57:00.0000000&#x2B;08:00",
+      "wordCount": "11662",
+      "isPartOf": {
+        "@type": "Blog",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://www.cnblogs.com/",
+          "name": "博客园"
+        }
+      }
+    }
+    </script>
+
+    <script>
+        var currentBlogId = 861162;
+        var currentBlogApp = 'tokamak9000';
+        var isLogined = false;
+        var isBlogOwner = false;
+        window.isCorp = false;
+        window.skinName = 'Custom';
+        var visitorUserId = '';
+        window.hasCustomScript = true;
+        window.cb_enable_mathjax = true;
+        window.mathEngine = 1;
+        window.codeHighlightEngine = 1;
+        window.enableCodeLineNumber = false;
+        window.codeHighlightTheme = 'cnblogs';
+        window.darkModeCodeHighlightTheme = 'vs2015';
+        window.isDarkCodeHighlightTheme = false;
+        window.isDarkModeCodeHighlightThemeDark = true;
+        window.isDisableCodeHighlighter = false;
+        window.enableCodeThemeTypeFollowSystem = false;
+        window.enableMacStyleCodeBlock = false;        
+    </script>
+        <script>
+            window.currentPostId = 22259230;
+            window.currentPostDateAdded = '2026-08-05 22:57';
+        </script>
+    <script src="https://assets.cnblogs.com/scripts/jquery-3.3.1.min.js"></script>
+    <script src="https://cdn-www.cnblogs.com/js/blog-common.min.js?v=ICCA_82J6NfMU-3JTCh6-1NhQ2YPWoKm1fSdhz6OM9A"></script>
+        <script>updateCustomBlogReferrer();</script>
+    
+</head>
+<body class="skin-custom has-navbar mathjax3">
+    <a name="top"></a>
+    <div id="top_nav" class="navbar forpc">
+        <nav id="nav_main" class="navbar-main">
+            <ul id="nav_left" class="navbar-list navbar-left">
+                <li class="navbar-branding">
+                    <a href="https://www.cnblogs.com/" title="开发者的网上家园" role="banner">
+                        <img src="//assets.cnblogs.com/logo.svg" alt="博客园logo" />
+                    </a>
+                </li>
+                <li><a href="https://cnblogs.vip/">会员</a></li>
+                <li><a href="https://cnblogs.vip/store">周边</a></li>
+                <li><a href="https://news.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-news')">新闻</a></li>
+                <li><a href="https://q.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-q')">博问</a></li>
+                <li><a href="https://ing.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-ing')">闪存</a></li>                
+                <li><a href="https://www.cnblogs.com/cmt/p/19316348">赞助商</a></li>
+                <li><a href="https://chat2db-ai.com/" target="_blank">Chat2DB</a></li>
+            </ul>
+            <ul id="nav_right" class="navbar-list navbar-right">
+                <li>
+                    <form id="zzk_search" class="navbar-search dropdown" action="https://zzk.cnblogs.com/s" method="get" role="search">
+                        <input name="w" id="zzk_search_input" placeholder="代码改变世界" type="search" tabindex="3" autocomplete="off" />
+                        <button id="zzk_search_button" onclick="window.navbarSearchManager.triggerActiveOption()">
+                            <img id="search_icon" class="focus-hidden" src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                            <img class="hidden focus-visible" src="//assets.cnblogs.com/icons/enter.svg" alt="搜索" />
+                        </button>
+                        <ul id="navbar_search_options" class="dropdown-menu quick-search-menu">
+                            <li tabindex="0" class="active" onclick="zzkSearch(event, document.getElementById('zzk_search_input').value)">
+                                <div class="keyword-wrapper">
+                                    <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                    <div class="keyword"></div>
+                                </div>
+                                <span class="search-area">所有博客</span>
+                            </li>
+                                    <li tabindex="1" onclick="zzkBlogSearch(event, 'tokamak9000', document.getElementById('zzk_search_input').value)">
+                                        <div class="keyword-wrapper">
+                                            <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                            <div class="keyword"></div>
+                                        </div>
+                                        <span class="search-area">当前博客</span>
+                                    </li>
+                        </ul>
+                    </form>
+                </li>
+                <li id="navbar_login_status" class="navbar-list">
+                    <a class="navbar-user-info navbar-blog" href="https://i.cnblogs.com/EditPosts.aspx?opt=1" alt="写随笔" title="写随笔">
+                        <img id="new_post_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/newpost.svg" alt="写随笔" />
+                    </a>
+                    <a id="navblog-myblog-icon" class="navbar-user-info navbar-blog" href="https://www.cnblogs.com/my" alt="我的博客" title="我的博客">
+                        <img id="myblog_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/myblog.svg" alt="我的博客" />
+                    </a>
+                    <a class="navbar-user-info navbar-message navbar-icon-wrapper" href="https://msg.cnblogs.com/" alt="短消息" title="短消息">
+                        <img id="msg_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/message.svg" alt="短消息" />
+                        <span id="msg_count" style="display: none"></span>
+                    </a>
+                    <a id="navbar_lite_mode_indicator" data-current-page="blog" style="display: none" href="javascript:void(0)" alt="简洁模式" title="简洁模式启用，您在访问他人博客时会使用简洁款皮肤展示">
+                        <img class="navbar-icon" src="//assets.cnblogs.com/icons/lite-mode-on.svg" alt="简洁模式" />
+                    </a>
+                    <div id="user_info" class="navbar-user-info dropdown">
+                        <a class="dropdown-button" href="https://home.cnblogs.com/">
+                            <img id="user_icon" class="navbar-avatar" src="//assets.cnblogs.com/icons/avatar-default.svg" alt="用户头像" />
+                        </a>
+                        <div class="dropdown-menu">
+                            <a id="navblog-myblog-text" href="https://www.cnblogs.com/my">我的博客</a>
+                            <a href="https://home.cnblogs.com/">我的园子</a>
+                            <a href="https://account.cnblogs.com/settings/account">账号设置</a>
+                            <a href="https://vip.cnblogs.com/my">会员中心</a>
+                            <a href="javascript:void(0)" id="navbar_lite_mode_toggle" title="简洁模式会使用简洁款皮肤显示所有博客">
+    简洁模式 <span id="navbar_lite_mode_spinner" class="hide">...</span>
+</a>
+
+                            <a href="javascript:void(0)" onclick="account.logout();">退出登录</a>
+                        </div>
+                    </div>
+                    <a class="navbar-anonymous" href="https://account.cnblogs.com/signup">注册</a>
+                    <a class="navbar-anonymous" href="javascript:void(0);" onclick="account.login()">登录</a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+
+    <div id="page_begin_html">
+        <div id="loading"><div class="loader-inner"></div></div>
+    </div>
+
+    <div id="home">
+<div id="header">
+	<div id="blogTitle">
+        <a id="lnkBlogLogo" href="https://www.cnblogs.com/tokamak9000/"><img id="blogLogo" src="/skins/custom/images/logo.gif" alt="返回主页" /></a>		
+		
+
+<h1><a id="Header1_HeaderTitle" class="headermaintitle HeaderMainTitle" href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>
+</h1>
+<h2></h2>
+
+
+
+
+		
+	</div>
+	<div id="navigator">
+		
+<ul id="navList">
+<li><a id="blog_nav_sitehome" class="menu" href="https://www.cnblogs.com/">
+博客园</a>
+</li>
+<li>
+<a id="blog_nav_myhome" class="menu" href="https://www.cnblogs.com/tokamak9000/">
+首页</a>
+</li>
+<li>
+
+<a id="blog_nav_newpost" class="menu" href="https://i.cnblogs.com/EditPosts.aspx?opt=1">
+新随笔</a>
+</li>
+<li>
+<a id="blog_nav_contact" class="menu" href="https://msg.cnblogs.com/send/tokamak9000">
+联系</a></li>
+<li>
+<a id="blog_nav_rss" class="menu" href="javascript:void(0)" data-rss="https://www.cnblogs.com/tokamak9000/rss/">
+订阅</a>
+<!--<partial name="./Shared/_XmlLink.cshtml" model="Model" /></li>--></li>
+<li>
+<a id="blog_nav_admin" class="menu" href="https://i.cnblogs.com/">
+管理</a>
+</li>
+</ul>
+
+
+		<div class="blogStats">
+			<div id="blog_stats_place_holder"><script>loadBlogStats();</script></div>
+		</div>
+	</div>
+</div>
+<div id="main">
+	<div id="mainContent">
+	<div class="forFlow">
+		<div id="post_detail">
+    
+    <div id="topics">
+        <div class="post">
+            <h1 class = "postTitle">
+                <a id="cb_post_title_url" class="postTitle2 vertical-middle" href="https://www.cnblogs.com/tokamak9000/p/22259230" title="发布于 2026-08-05 22:56">
+    
+
+    <span role="heading" aria-level="2">Grok Build 是如何工作的（二）：模型调用</span>
+    
+
+</a>
+
+            </h1>
+            <div class="clear"></div>
+            <div class="postBody">
+                <div id="cnblogs_post_body" class="blogpost-body cnblogs-markdown">
+<p>上一章说明了三层循环。本章说明 L3 内的一次模型调用：请求如何组装、如何发 HTTP 并处理流式响应、结果如何写回、默认使用哪一类 API，以及 Session 与模型调用层的边界。</p>
+<blockquote>
+<p>Copiloted by Grok Build.</p>
+</blockquote>
+<h2 id="一次模型调用的流程">一次模型调用的流程</h2>
+<hr>
+<h3 id="1-确定本轮请求附带内容">1. 确定本轮请求附带内容</h3>
+<p>Turn 在调用前确定：</p>
+<ul>
+<li>本 turn 可用的客户端 tool 定义（含 MCP；初始化策略为阻塞时，可能先等待 MCP 就绪）</li>
+<li>可选的输出 JSON Schema</li>
+<li>可选的服务端托管 tool（由推理服务在响应过程中执行；是否启用取决于模型与配置）</li>
+<li>模型调用配置：model、temperature、reasoning effort、context window 等</li>
+</ul>
+<p>tool 定义放在请求的 tools 字段中，不写入历史正文。plan mode、fork、结构化输出会改变 tools 内容。</p>
+<h3 id="2-由对话状态生成请求">2. 由对话状态生成请求</h3>
+<p>对话状态保存内部条目列表（system、user、assistant、tool result、reasoning、服务端已执行的 tool 记录等）。列表格式与实际发往模型服务的 JSON 无关。</p>
+<p>每次调用模型前，按固定顺序从该列表生成一份 ConversationRequest。</p>
+<ol>
+<li>
+<p><strong>复制</strong></p>
+<p>复制一份将要发给模型的条目列表。后续步骤可以<strong>只改这份副本。</strong></p>
+</li>
+<li>
+<p><strong>修复结构</strong></p>
+<p>修副本里与 API 不兼容的部分，例如未闭合的 <code>tool_call</code>、重复的 <code>tool_result</code>。</p>
+</li>
+<li>
+<p><strong>按需写入 memory 类 reminder</strong></p>
+<p>若需要，把 memory 类 reminder 写入 system 段。<br>
+写入目标分两种调用方式：只写进本次请求副本，或持久写进对话状态中的 system 条目（由调用参数决定）。</p>
+</li>
+<li>
+<p><strong>按需去掉较早的 inline 图片</strong></p>
+<p>若序列化后的请求体接近体积上限，从副本中移除较早的 inline 图片。</p>
+</li>
+<li>
+<p><strong>按需裁剪旧 tool result</strong></p>
+<p>若 token 占用超过上下文窗口的约一半，在副本上按 tool result 所属 turn 的新旧裁剪。龄期从对话尾向前数 User 条数估算。</p>
+</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>龄期</th>
+<th>行为</th>
+<th>具体做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>最近 N 个 turn（默认 N=3）</td>
+<td>不裁剪</td>
+<td>原文完整保留在本次请求里</td>
+</tr>
+<tr>
+<td>中等龄：超过 N，且未到 hard-clear 龄期（默认 hard-clear 龄期 = 10 个 turn）</td>
+<td>soft-trim</td>
+<td>仅当该条正文超过字符阈值（默认 4000）时改写：保留文首 M 字 + 固定分隔标记 + 文尾 K 字（默认 M=K=1500），中间删除；分隔标记形如 <code>[…trimmed…]</code>。未超阈值则原样保留</td>
+</tr>
+<tr>
+<td>更早：龄期 ≥ hard-clear 龄期</td>
+<td>hard-clear</td>
+<td>不论原文字多长，整段正文换成固定占位句（形如 <code>[Tool result omitted — too old]</code>），不保留原文任何片段</td>
+</tr>
+</tbody>
+</table>
+<ol start="6">
+<li>
+<p><strong>组装 ConversationRequest</strong></p>
+<p>填入 items、tools、model 参数、追踪用 header 字段、可选 <code>json_schema</code> 等。</p>
+</li>
+</ol>
+<hr>
+<p><strong>第 4、5 步与“历史真值”</strong></p>
+<p>第 4、5 步只改“本次发给模型的副本”，不改对话状态中的历史真值。<br>
+另有一条与第 5 步 hard-clear 同龄期、但作用对象不同的路径：在用户消息写入对话状态时，可对<strong>内存中的历史真值</strong>做 hard-clear（不写 soft-trim），目的是限制长 session 内存占用；磁盘上的 <code>updates.jsonl</code> 仍可保留原文供 replay。这两条路径不要和 compact（见后文）混为一谈。</p>
+<p>token 估计：上次服务端返回的 total（或等价字段），加上此后新增内容的字节估算。用于 compact 阈值、界面 context 显示，以及是否进入第 4、5 步。</p>
+<h3 id="3-提交到模型调用层">3. 提交到模型调用层</h3>
+<p>Session 把 ConversationRequest 交给模型调用层，由后者发 HTTP、处理流式/非流式响应，并回传统一的流式事件与最终结果（或错误）。</p>
+<h3 id="4-流式过程">4. 流式过程</h3>
+<p>流式事件顺序（建立流 → delta → 完成/失败）以及正文与 reasoning 分 channel，与常见流式 chat 一致，不展开。</p>
+<p>需要单独说明的是 <strong>Responses 路径上的 context 长度</strong>：若服务端在一次 HTTP 响应内执行托管 tool 循环，usage 里的累计 token 可能大于“当前上下文窗口占用”。流中若带有 <code>context_details</code>，客户端用它计算当前上下文长度，写入供 compact 阈值与 context 显示使用的 total 类字段；计费相关累计字段仍可按服务端累计值处理。</p>
+<h3 id="5-写回对话状态">5. 写回对话状态</h3>
+<p>调用成功后，Session 将 ConversationResponse 写入 ChatState。</p>
+<p>ConversationResponse 的 items 为有序列表，形态接近 Responses API 的 output：</p>
+<ul>
+<li>零条或多条 Reasoning</li>
+<li>零条或多条服务端已执行 tool 的记录（客户端不再执行，保留用于后续回放）</li>
+<li>末尾通常为一条 Assistant（正文与客户端 function call）</li>
+</ul>
+<p>写回之后，L3 按上一章规则分支：有客户端 tool call 则执行；无则尝试结束本段 L3。</p>
+<h2 id="api-backend-与中间表示">API backend 与中间表示</h2>
+<hr>
+<p>模型调用层支持三种 backend：</p>
+<table>
+<thead>
+<tr>
+<th>Backend</th>
+<th>路径</th>
+<th>使用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chat Completions</td>
+<td><code>/v1/chat/completions</code></td>
+<td>兼容；枚举默认值</td>
+</tr>
+<tr>
+<td>Responses</td>
+<td><code>/v1/responses</code></td>
+<td>默认模型 grok-4.5 的配置</td>
+</tr>
+<tr>
+<td>Messages</td>
+<td>Anthropic <code>/v1/messages</code></td>
+<td>Anthropic 兼容后端</td>
+</tr>
+</tbody>
+</table>
+<p>业务逻辑使用中间类型 ConversationRequest、ConversationResponse、ConversationItem。发送时按当前模型的 <code>api_backend</code> 映射为实际发往模型服务的 JSON。切换模型即切换配置（含 backend），不改变 L1/L2/L3 结构。</p>
+<h3 id="默认路径">默认路径</h3>
+<p>内置模型表中，grok-4.5 的 <code>api_backend</code> 为 <code>responses</code>，context window 为 500000 量级，并配置 reasoning effort 选项。默认安装下的主路径为 <strong>Responses API</strong>，通常使用流式请求。</p>
+<h3 id="backend-能力差异">Backend 能力差异</h3>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>Chat Completions</th>
+<th>Responses</th>
+<th>Messages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原生 JSON Schema 与 tools 同时使用</td>
+<td>支持</td>
+<td>支持</td>
+<td>不支持（Messages 上 schema 与 tools 冲突时改用 StructuredOutput 伪 tool）</td>
+</tr>
+<tr>
+<td>将 prompt_cache_key 写入请求</td>
+<td>否</td>
+<td>是</td>
+<td>否</td>
+</tr>
+<tr>
+<td>回放历史中的 reasoning / thinking 时的额外限制</td>
+<td>无（按映射能力）</td>
+<td>无（按映射能力）</td>
+<td>在缺少 thinking 配置时可能需剥离 thinking 块</td>
+</tr>
+<tr>
+<td>服务端托管 tool 的记录与回放</td>
+<td>弱或无</td>
+<td>支持</td>
+<td>形态不同</td>
+</tr>
+</tbody>
+</table>
+<p>是否使用原生 schema，由 backend 是否支持“schema 与 tools 同时使用”决定。</p>
+<h2 id="中间类型">中间类型</h2>
+<p>业务层用 <code>ConversationItem</code> / <code>ConversationRequest</code> / <code>ConversationResponse</code>，由模型调用层映射为各 backend 的 JSON。system、user、assistant、tool result 及 request/response 常规字段不展开。</p>
+<p>常规角色以外的 item：</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reasoning</td>
+<td>独立条目，顺序与响应一致（可与 tool 记录交错）。回放保持该前缀顺序，供 prefix / KV cache。</td>
+</tr>
+<tr>
+<td>服务端已执行的 tool 记录</td>
+<td>响应内由推理服务执行；客户端只落盘并回放，不本地执行。</td>
+</tr>
+<tr>
+<td>客户端 function call</td>
+<td>模型返回 call → 本地执行 → 写 tool result；L3 工具循环只处理此类。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="模型调用层请求流重试取消">模型调用层：请求、流、重试、取消</h2>
+<hr>
+<h3 id="同一次提交里的多次-http">同一次提交里的多次 HTTP</h3>
+<p>Session / L3 向模型调用层提交<strong>一份</strong> <code>ConversationRequest</code>，并等待<strong>一次</strong>交付结果（<code>ConversationResponse</code> 或错误）。</p>
+<p>在这份请求尚未向 L3 交付之前，模型调用层内部可以<strong>多次</strong>发起 HTTP。对 L3 而言仍是同一次模型调用；ChatState 不会因这些内部 attempt 多写几轮 assistant。</p>
+<p>内部再发 HTTP 只有两类原因，<strong>计数预算分开</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>原因</th>
+<th>默认次数量级</th>
+<th>退避</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>网络 / 瞬时失败重试</td>
+<td>请求未正常完成，或结果瞬时无效</td>
+<td>约 15（可配置）</td>
+<td>指数退避，有上限</td>
+</tr>
+<tr>
+<td>Doom-loop 重发</td>
+<td>HTTP 往往已成功，但生成内容被判定为空转</td>
+<td>默认 2（可配置，0–5）</td>
+<td>接近 0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="网络--瞬时失败重试">网络 / 瞬时失败重试</h3>
+<p>同一份请求再发一次 HTTP。触发条件如下。</p>
+<p><strong>会重试：</strong></p>
+<ul>
+<li>5xx、连接失败、流中断</li>
+<li>空响应（含仅有 reasoning、无可见正文且无 tool call）</li>
+<li>429（单独使用更低次数上限）</li>
+</ul>
+<p><strong>会重试，且可能先改请求再发：</strong></p>
+<ul>
+<li>413 或请求体过大：去掉 inline 图片后再试；连接被 reset 时也可能先去图再试</li>
+<li>首次传输失败：可强制改用 HTTP/1.1 并重建客户端后再试</li>
+</ul>
+<p><strong>不重试（错误直接返回上层）：</strong></p>
+<ul>
+<li>多数 4xx（400、401、403、404 等）</li>
+<li>空闲超时（默认约 300 秒无新 chunk）</li>
+<li>响应反序列化失败</li>
+<li>max tokens 截断（按既有策略结束，不当作可重试传输失败）</li>
+<li>配置或凭证错误</li>
+</ul>
+<p>服务端可返回“是否应重试”类 header；明确指示不重试时，客户端停止网络 / 瞬时失败重试。</p>
+<h3 id="doom-loop-重发">Doom-loop 重发</h3>
+<p><strong>Doom-loop</strong>：模型在<strong>同一次生成</strong>过程中进入无意义循环（反复产出同一段尾巴，或极低信息量输出）。由<strong>推理服务端</strong>在生成过程中检测，经 Responses 流报告客户端。名称来自实现与协议中的标签。</p>
+<p>作用对象是<strong>单次 HTTP 响应内的生成文本</strong>（是否在通道内重复/退化），与 L3 动作停滞（连续相同 tool 名 + 参数）无关。</p>
+<h4 id="如何开启">如何开启</h4>
+<ul>
+<li>主要路径：<code>/v1/responses</code> <strong>流式</strong>请求。</li>
+<li>客户端在请求上带 opt-in header：<code>x-grok-doom-loop-check</code>。未配置恢复策略时不带该 header，服务端不按此协议报告，客户端也不做 doom-loop 重发。</li>
+<li>配置来源：环境变量 / 本地配置 / 远端设置等解析为 <code>DoomLoopRecoveryPolicy</code>；解析结果为“关闭”时整条能力关闭。</li>
+</ul>
+<h4 id="服务端如何报告">服务端如何报告</h4>
+<p>触发标签字符串放在：</p>
+<ol>
+<li>流中途的非标准 SSE 事件：<code>response.doom_loop_check</code>（<code>triggers</code> 为累计集合）</li>
+<li>结束时响应对象上的字段：<code>doom_loop_check.triggers</code></li>
+</ol>
+<p>常见标签形态：</p>
+<table>
+<thead>
+<tr>
+<th>形态</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tail_repetition:{n}@{channel}</code></td>
+<td>在通道 <code>channel</code> 上检测到尾部重复；<code>n</code> 为检测阈值，<strong>数值越小表示重复越紧、证据越强</strong></td>
+</tr>
+<tr>
+<td><code>low_logprob@{channel}</code></td>
+<td>该通道生成熵很低（退化输出）</td>
+</tr>
+<tr>
+<td>其它</td>
+<td>客户端记为未知类型，保留原文；不因解析失败打断整条流</td>
+</tr>
+</tbody>
+</table>
+<p><code>channel</code> 例如 <code>thinking</code>（思考）、<code>response</code>（可见输出）。示例：<code>tail_repetition:4@thinking</code>。</p>
+<h4 id="客户端何时真的丢弃并重发">客户端何时真的丢弃并重发</h4>
+<p>并非所有触发都会重发。默认策略（可配置阈值）下：</p>
+<table>
+<thead>
+<tr>
+<th>信号</th>
+<th>客户端行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>thinking</code> 通道上的 <code>tail_repetition</code>，且 <code>n</code> ≤ 配置上限（默认 8）</td>
+<td><strong>置信</strong>：整段本次响应丢弃，同一份 <code>ConversationRequest</code> 再发 HTTP（doom-loop 重发计数 +1）</td>
+</tr>
+<tr>
+<td>仅在 <code>response</code> 通道上的重复、<code>low_logprob</code>、更松的阈值、未知标签</td>
+<td><strong>仅记录 / 警告</strong>，不因该项做 doom-loop 重发</td>
+</tr>
+</tbody>
+</table>
+<p>默认仅对 <strong>thinking</strong> 通道上满足阈值的 <code>tail_repetition</code> 自动重发；<code>response</code> 通道及其它标签默认不触发 doom-loop 重发。</p>
+<p>doom-loop 重发次数用尽后：不再因 doom-loop 重发；接受当前响应，或按错误路径返回（与信号出现在流中途或结束时有关）。</p>
+<h4 id="与网络重试与-l3-的边界">与网络重试、与 L3 的边界</h4>
+<table>
+<thead>
+<tr>
+<th>机制</th>
+<th>层</th>
+<th>条件</th>
+<th>对 L3 的可见结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>网络 / 瞬时失败重试</td>
+<td>模型调用层</td>
+<td>传输失败或瞬时无效响应</td>
+<td>成功则仍交付一次 Completed；耗尽则交付错误</td>
+</tr>
+<tr>
+<td>Doom-loop 重发</td>
+<td>模型调用层</td>
+<td>服务端报告且达到置信条件</td>
+<td>中间 attempt 的生成不写进 ChatState；最终交付一次结果或错误</td>
+</tr>
+<tr>
+<td>动作停滞 8 / 16</td>
+<td>L3</td>
+<td>连续相同 tool 名 + 参数</td>
+<td>注入 reminder 或结束 L3</td>
+</tr>
+<tr>
+<td>max_turns</td>
+<td>L3</td>
+<td>工具轮次达到上限</td>
+<td>结束 L3</td>
+</tr>
+</tbody>
+</table>
+<h3 id="取消">取消</h3>
+<p>每个模型调用请求关联取消 token。用户取消、Turn 被抢占、等待完成的 future 被 drop 时，模型调用任务停止当前 attempt。</p>
+<h3 id="结果如何交回">结果如何交回</h3>
+<p>模型调用层对同一请求可同时使用两条交付路径：</p>
+<ol>
+<li>
+<p><strong>流式事件</strong><br>
+经共享 channel 按 <code>request_id</code> 推送，TUI / ACP 用这条路径做实时显示。</p>
+</li>
+<li>
+<p><strong>整次结果</strong><br>
+提交时可附带一次性完成通知。在内部网络重试与 doom-loop 重发全部结束后，调用方收到完整的 <code>ConversationResponse</code> 或错误，不必自己从事件流里拼装。</p>
+</li>
+</ol>
+<p>主 turn 路径同时使用两条：TUI / ACP 消费流式事件；L3 在收到整次结果后写入 ChatState。<br>
+compact、会话摘要、<code>/btw</code> 等顺序逻辑使用“提交并等待整次结果”的接口；流式事件仍会推送到共享 channel。</p>
+<h2 id="session-在调用失败后的处理">Session 在调用失败后的处理</h2>
+<hr>
+<p>下列失败由 Session 处理。模型调用层返回错误，不修改 ChatState 历史策略。</p>
+<h3 id="上下文超限">上下文超限</h3>
+<p>错误表明超过 context window 时，Session 可执行 compact（改写内存对话历史），再让 L3 重新生成请求并调用模型。触发、与请求副本 tool 裁剪 / 内存 hard-clear / 请求体去图的差别、two-pass、compaction mode 见文末「compact 与会话减负」。</p>
+<h3 id="compact">Compact</h3>
+<p>调用前 auto-compact、失败后超窗恢复 compact、用户 <code>/compact</code>，共用摘要替换内核。细节见文末「compact 与会话减负」。</p>
+<h3 id="401">401</h3>
+<p>模型调用层将 401 标为鉴权错误且不做网络 / 瞬时失败重试；是否刷新凭证、是否允许把当前 token 发往当前 base URL，以及 tool 侧 401 是否刷新后重试，由 Session / 鉴权模块决定。</p>
+<h3 id="encrypted_content-无法解密">encrypted_content 无法解密</h3>
+<p>Responses 路径会把加密 reasoning 写入历史并在后续请求回传；换模型族或服务端无法解密时返回 400，Session 视为会话与当前模型不兼容并提示新建 session，不重试。</p>
+<h3 id="调用前提前执行的步骤">调用前提前执行的步骤</h3>
+<p>提交模型调用前，Turn 还可能刷新将过期的凭证，以及按阈值触发 auto-compact（含可选的 two-pass Pass 1）。</p>
+<h2 id="结构化输出">结构化输出</h2>
+<hr>
+<p>调用方可为单次 Prompt 指定 JSON Schema（例如 ACP meta、headless 参数）。普通 TUI 对话通常不指定。</p>
+<p>处理方式：</p>
+<pre><code>存在合法 schema
+  ├─ backend 支持 schema 与 tools 同时使用
+  │    → 使用原生 structured output 字段
+  └─ 否则
+       → 向 tools 增加 StructuredOutput 伪 tool
+         要求模型在结束时调用该 tool 提交结果
+         校验失败时可有限次重试
+</code></pre>
+<p>json_schema 属于单次请求。原生路径下，模型仍可先调用普通 tool，再给出符合 schema 的最终输出（具体语义依赖 backend）。伪 tool 路径将结构化提交放进 L3 的 tool 循环。</p>
+<h2 id="实际发往模型服务的-json-形态概要">实际发往模型服务的 JSON 形态（概要）</h2>
+<hr>
+<h3 id="responsesgrok-45-默认">Responses（grok-4.5 默认）</h3>
+<p>这里的“扁平”指：请求和响应的内容是一维有序列表，每一项是带类型的 item；reasoning、function_call、message 等并列排在同一列表里。不是 message 套 content / tool_calls 再套一层的树形结构。</p>
+<p>Chat Completions 常见形态（嵌套）：</p>
+<pre><code>messages: [
+  { role: "assistant", content: "...", tool_calls: [ {...}, {...} ] },
+  { role: "tool", tool_call_id: "...", content: "..." },
+]
+</code></pre>
+<p>一层是 message；tool call 挂在 assistant 下面；tool 结果再另成 role=tool 的 message。</p>
+<p>Responses（字段名以实际 API 为准）：</p>
+<pre><code>input: [
+  { type: "message", role: "user", content: [...] },
+  { type: "function_call", ... },
+  { type: "function_call_output", ... },
+  { type: "reasoning", ... },
+  ...
+]
+</code></pre>
+<p>顶层就是 item 数组。output 同理：reasoning、message、function_call、服务端 tool 记录等，也是同一条列表里的多个 item。</p>
+<p>“扁平”不表示没有类型、全是纯字符串，也不表示没有多轮历史。只表示历史和输出在协议上展成 item 序列。</p>
+<p>其余要点：</p>
+<ul>
+<li>可带原生 JSON Schema 相关字段</li>
+<li>可带 prompt_cache_key</li>
+<li>可声明托管 tool</li>
+<li>流式事件中可能包含非标准 doom-loop 事件；客户端在 typed 反序列化前拦截</li>
+</ul>
+<h3 id="chat-completions">Chat Completions</h3>
+<ul>
+<li><code>messages</code> + <code>tools</code>（结构如上节嵌套示例）</li>
+<li>流式 delta 合并为 assistant</li>
+<li>映射时将内部 reasoning、服务端 tool 记录转换为该 API 可接受的形式</li>
+</ul>
+<h3 id="messages">Messages</h3>
+<ul>
+<li>system 与 messages 分离；含 thinking 与 signature 等</li>
+<li>流开始时可提供 message id 与输入 token 分桶</li>
+<li>原生 schema 与 tools 不能按 Chat/Responses 方式并用时，结构化输出走伪 tool</li>
+</ul>
+<p>写回内部历史时保留顺序与可回放字段。映射丢失的是目标 API 无法表达的信息。</p>
+<h2 id="模型调用小结">模型调用小结</h2>
+<ol>
+<li>对话状态从历史生成请求。模型调用层发 HTTP、收 stream 流、按规则重试。Session 把结果写回历史，并在失败或需要压缩时决定是否再提交。</li>
+<li>默认模型 grok-4.5 使用 Responses API。Chat Completions 与 Messages 共用同一套中间类型，只是映射到不同协议。</li>
+<li>内部历史是有序条目列表。reasoning 与服务端已执行的 tool 记录单独成条，用于回放，也用于和服务端缓存对齐。</li>
+<li>网络失败、空响应、限流、请求体过大，由模型调用层分类处理。生成被判定为空转时，走 doom-loop，单独计数，可能整段重发。鉴权失败、上下文超限后的 compact、换模型后 encrypted_content 无法解密，由 Session 处理。</li>
+<li>一次模型调用结束，只表示这一次 I/O 做完。本 turn 是否继续，由上一章的 L3 与 L2 规则决定。</li>
+</ol>
+<blockquote>
+<p>作者的邮箱：tokamak9000@163.com。如有问题，欢迎讨论</p>
+</blockquote>
+
+
+</div>
+<div class="clear"></div>
+<div id="blog_post_info_block" role="contentinfo" class="post-meta-container">
+    <div id="blog_post_info"></div>
+    <div class="clear"></div>
+    <div id="post_next_prev"></div>
+</div>
+            </div>
+            <div class="postDesc">posted @ 
+<span id="post-date" data-last-update-days="0" data-date-updated="2026-08-05 22:57">2026-08-05 22:56</span>&nbsp;
+<a href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>&nbsp;
+阅读(<span id="post_view_count">38</span>)&nbsp;
+评论(<span id="post_comment_count">0</span>)&nbsp;
+&nbsp;
+<a href="javascript:void(0)" onclick="AddToWz(22259230);return false;">收藏</a>&nbsp;
+<a href="https://report.cnblogs.com?targetLink=https%3A%2F%2Fwww.cnblogs.com%2Ftokamak9000%2Fp%2F22259230&targetId=22259230&targetType=0" target="_blank">举报</a>
+</div>
+        </div>
+	    
+	    
+    </div><!--end: topics 文章、评论容器-->
+</div>
+<script>
+    var cb_entryId = 22259230, cb_entryCreatedDate = '2026-08-05 22:56', cb_postType = 1, cb_postTitle = 'Grok Build 是如何工作的（二）：模型调用';
+    var allowComments = true, cb_blogId = 861162, cb_blogApp = 'tokamak9000', cb_blogUserGuid = 'a9af3242-c6d8-49e7-5ccf-08de4221c19a';
+    mermaidRender.render()
+    markdown_highlight()
+    zoomManager.apply("#cnblogs_post_body img:not(.code_img_closed):not(.code_img_opened)");    
+</script>
+<a id="!comments"></a>
+<div id="blog-comments-placeholder"></div>
+<div id="comment_form" class="commentform">
+    <a name="commentform"></a>
+    <div id="divCommentShow"></div>
+    <div id="comment_nav">
+        <div class="comment-nav-right">
+            <span id="span_refresh_tips"></span><a href="#" onclick="return RefreshPage();">刷新页面</a><a href="#top">返回顶部</a>
+        </div>
+    </div>
+    <div id="comment_form_container"></div>
+    <div class="ad_text_commentbox" id="ad_text_under_commentbox"></div>
+        <div id="cnblogs_ch"></div>
+    <div id="opt_under_post"></div>
+    <div id="under_post_card1"></div>
+    <div id="related_posts_card"></div>
+    <div id="under_post_card2"></div>
+    <div id="HistoryToday" class="under-post-card below-post-card"></div>
+    <script type="text/javascript">
+        var commentManager = new blogCommentManager();
+        commentManager.renderComments(0);
+        fixPostBody();
+        window.footnoteTipManager.generateFootnoteTips();
+
+            window.tocManager.displayDisableTocTips = false;
+            window.tocManager.generateToc();
+            
+            setTimeout(function() { countViews(cb_blogId, cb_entryId); }, 50);
+            
+            deliverT2();
+            deliverC1C2();
+            loadNewsAndKb();
+            
+            LoadPostCategoriesTags(cb_blogId, cb_entryId);
+            
+            LoadPostInfoBlock(cb_blogId, cb_entryId, cb_blogApp, cb_blogUserGuid);
+            GetPrevNextPost(cb_entryId, cb_blogId, cb_entryCreatedDate, cb_postType);
+            loadOptUnderPost();
+            GetHistoryToday(cb_blogId, cb_blogApp, cb_entryCreatedDate);
+                </script>
+</div>
+
+	</div>
+	</div>
+	<div id="sideBar">
+		<div id="sideBarMain">
+			<div id="sidebar_news" class="newsItem">
+    <h3 class="catListTitle">公告</h3>
+<div id="blog-news" class="sidebar-news">
+    <div id="sidebar_news_container">
+    </div>
+</div>
+<script>loadBlogNews();</script>
+
+
+</div>
+			<div id="blog-calendar" style="display:none"></div><script>loadBlogDefaultCalendar();</script>			
+			<div id="leftcontentcontainer">
+				<div id="blog-sidecolumn"></div>
+					<script>loadBlogSideColumn()</script>
+			</div>			
+		</div>
+	</div>
+	<div class="clear"></div>
+	</div>
+	<div class="clear"></div>
+	<div id="footer">
+		<a href="https://www.cnblogs.com/" id="footer_site_link" class="footer-brand">博客园</a>
+<span class="footer-copyright"> &nbsp;&copy;&nbsp; 2004-2026</span>
+<br /><span class="footer-icp">
+    <a target="_blank" href="http://www.beian.gov.cn/portal/registerSystemInfo?recordcode=33010602011771"><img src="//assets.cnblogs.com/images/ghs.png" />浙公网安备 33010602011771号</a>
+    <a href="https://beian.miit.gov.cn" target="_blank">浙ICP备2021040463号-3</a>
+</span>
+
+
+
+	</div>
+</div>
+
+
+
+    <div id="page_end_html">
+        <script src="https://cdn.cnblogs.com/awescnb/index.js"></script>
+<script>
+  const opts = {
+  }
+  $.awesCnb(opts)
+</script>
+    </div>
+
+    <input type="hidden" id="antiforgery_token" value="CfDJ8Pn9bUKjiU5Il6bOWcQWpk0k5YIiU6F55aVX7EvhPZGUjacuMuLp-MxDbcJ5j29XQaYCY-w_I5kr-5V6KDXaLoBw0zAVKuqp40_mz2Sa7PeRKVKJW3X9kl0w9fWd9LhazwR09TG6gC_6llZfn8Md4iE" />
+    <script defer src="https://hm.baidu.com/hm.js?866c9be12d4a814454792b1fd0fed295"></script>
+<script defer src="https://lf1-cdn-tos.bytegoofy.com/goofy/ttzz/push.js?32d945448dd797af605da9156763de3dc11c9886368d0f917d6388e4fcf5542030632485602430134f60bc55ca391050b680e2741bf7233a8f1da9902314a3fa" id="ttzz"></script>
+</body>
+</html>

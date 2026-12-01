@@ -1,0 +1,1633 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-01T20:48:00+08:00",
+  "author": {
+    "name": "tokamak9000",
+    "blogTitle": "tokamak9000",
+    "blogSubtitle": "",
+    "blogId": 861162,
+    "sourceBlogUrl": "https://www.cnblogs.com/tokamak9000",
+    "sourceRssUrl": "https://www.cnblogs.com/tokamak9000/rss",
+    "sourceFeedUrl": "https://feed.cnblogs.com/blog/u/861162/rss/",
+    "profileUrl": "https://home.cnblogs.com/u/tokamak9000/",
+    "email": "tokamak9000@163.com",
+    "joinedDate": "2026-01-05",
+    "avatar": null,
+    "bio": "Systems engineer writing deep architectural dissections of AI Agent Harnesses, programmatic agent orchestration (PAC), and multi-agent runtimes.",
+    "cnblogsBio": "",
+    "cnblogsStats": {
+      "posts": 8,
+      "articles": 0,
+      "comments": 0,
+      "totalViews": 748,
+      "followers": 0,
+      "following": 0
+    },
+    "capturedAt": "2026-12-01T20:48:00+08:00"
+  },
+  "totals": {
+    "posts": 8,
+    "images": 6,
+    "tables": 48,
+    "codeBlocks": 9,
+    "mermaidBlocks": 2,
+    "totalChars": 127030,
+    "totalCjkChars": 81934,
+    "totalEnWords": 6102,
+    "totalReadingTimeMinutes": 214
+  },
+  "series": [
+    {
+      "id": "grok-build",
+      "title": "Grok Build 是如何工作的",
+      "description": "Four-part architectural deep dive into Grok Build covering its three-layer execution loops, model invocation layer, context compaction, and tool registry / subagent scheduling.",
+      "count": 4,
+      "posts": [
+        {
+          "part": 1,
+          "id": "22259180",
+          "slug": "grok-build-01-three-layer-loops",
+          "title": "Grok Build 是如何工作的（一）：三层循环",
+          "date": "2026-08-05 22:55"
+        },
+        {
+          "part": 2,
+          "id": "22259230",
+          "slug": "grok-build-02-model-invocation",
+          "title": "Grok Build 是如何工作的（二）：模型调用",
+          "date": "2026-08-05 22:56"
+        },
+        {
+          "part": 3,
+          "id": "22259281",
+          "slug": "grok-build-03-compact-and-context-reduction",
+          "title": "Grok Build 是如何工作的（三）：compact 与会话减负",
+          "date": "2026-08-05 22:59"
+        },
+        {
+          "part": 4,
+          "id": "22685061",
+          "slug": "grok-build-04-tool-list-and-subagents",
+          "title": "Grok Build 是如何工作的（四）：工具表的决定和 sub agents 调度",
+          "date": "2026-08-25 21:54"
+        }
+      ]
+    }
+  ],
+  "posts": [
+    {
+      "order": 1,
+      "id": "23840559",
+      "slug": "pac-programmatic-agent-calling",
+      "title": "PAC：程序化的 Agent 编排",
+      "date": "2026-12-01 16:34",
+      "dateOnly": "2026-12-01",
+      "dateISO": "2026-12-01T16:34:00+08:00",
+      "publishedUTC": "2026-12-01T08:35:00Z",
+      "author": "tokamak9000",
+      "sourceUrl": "https://www.cnblogs.com/tokamak9000/p/23840559",
+      "markdownPath": "posts/pac-programmatic-agent-calling.md",
+      "rawHtmlPath": "raw/23840559.html",
+      "excerpt": "PAC（Programmatic Agent Calling）是一种编排 Agent 的通用设计：把任务的主流程写成一段脚本，脚本里每一处需要读文档、做判断的地方，直接调用一个 Agent。运行时在底下记录每一次调用；万一进程中途挂了，从头重放一遍脚本，已经完成的调用直接取记录跳过，没做完的接着跑。",
+      "summary": "Introduces PAC (Programmatic Agent Calling), a Starlark-based durable orchestration design with four primitives (agent, llm, tool, map) and record-and-replay recovery for reliable agent workflows.",
+      "tags": [
+        "Agent Orchestration",
+        "PAC",
+        "Starlark",
+        "Durable Execution",
+        "Workflow"
+      ],
+      "cnblogsTags": [],
+      "series": null,
+      "readingTimeMinutes": 15,
+      "charCount": 9585,
+      "cjkCharCount": 5211,
+      "enWordCount": 597,
+      "wordCount": 5808,
+      "counts": {
+        "tables": 0,
+        "codeBlocks": 1,
+        "mermaidBlocks": 0,
+        "images": 0,
+        "headings": 14,
+        "links": 0,
+        "blockquotes": 0
+      },
+      "sourceStats": {
+        "views": 1,
+        "comments": 0,
+        "diggs": 0
+      },
+      "images": [],
+      "headings": [
+        {
+          "level": 2,
+          "text": "为什么我们要做 PAC",
+          "id": "为什么我们要做-pac"
+        },
+        {
+          "level": 2,
+          "text": "一个具体问题：几百页文档的一致性核查",
+          "id": "一个具体问题几百页文档的一致性核查"
+        },
+        {
+          "level": 2,
+          "text": "写出来是什么样",
+          "id": "写出来是什么样"
+        },
+        {
+          "level": 2,
+          "text": "和 MCP、ACP、PTC、Temporal 的关系",
+          "id": "和-mcpacpptctemporal-的关系"
+        },
+        {
+          "level": 2,
+          "text": "为什么脚本语言选了 Starlark",
+          "id": "为什么脚本语言选了-starlark"
+        },
+        {
+          "level": 2,
+          "text": "四个原语",
+          "id": "四个原语"
+        },
+        {
+          "level": 3,
+          "text": "agent(card, input, session=None)",
+          "id": "agentcard-input-sessionnone"
+        },
+        {
+          "level": 3,
+          "text": "llm(prompt, input, schema=None)",
+          "id": "llmprompt-input-schemanone"
+        },
+        {
+          "level": 3,
+          "text": "tool(name, args)",
+          "id": "toolname-args"
+        },
+        {
+          "level": 3,
+          "text": "map(items, fn, shared=None)",
+          "id": "mapitems-fn-sharednone"
+        },
+        {
+          "level": 2,
+          "text": "记录与重放",
+          "id": "记录与重放"
+        },
+        {
+          "level": 2,
+          "text": "出错处理与并发",
+          "id": "出错处理与并发"
+        },
+        {
+          "level": 2,
+          "text": "两种运行方式",
+          "id": "两种运行方式"
+        },
+        {
+          "level": 2,
+          "text": "PAC 和业务的分工",
+          "id": "pac-和业务的分工"
+        }
+      ]
+    },
+    {
+      "order": 2,
+      "id": "23723926",
+      "slug": "extensible-agent-harness-design-guide",
+      "title": "富有扩展性的 agent harness 设计指南",
+      "date": "2026-11-19 23:28",
+      "dateOnly": "2026-11-19",
+      "dateISO": "2026-11-19T23:28:00+08:00",
+      "publishedUTC": "2026-11-19T15:28:00Z",
+      "author": "tokamak9000",
+      "sourceUrl": "https://www.cnblogs.com/tokamak9000/p/23723926",
+      "markdownPath": "posts/extensible-agent-harness-design-guide.md",
+      "rawHtmlPath": "raw/23723926.html",
+      "excerpt": "本文章已经基本脱敏。数据库字段、代码细节均使用了虚假的例子，或未在文中提及。 Copiloted by AI. 引言 我们的企业知识库上运行着几种 agent： 问答助手：知识库问答。用法和 ChatGPT 网页版一样，用户可以随时开新对话。 个人助理：每个用户一个，只有一条会话，用户不会&quot;新建对话",
+      "summary": "Presents an extensible agent harness architecture that models Q&A assistants, persistent bots, team bots, memory jobs, and subagents as processes backed by an append-only event log, inbox queue, exclusive lease, and prefix-cache-friendly execution.",
+      "tags": [
+        "Agent Harness",
+        "Architecture",
+        "Append-Only Log",
+        "KV Cache",
+        "Process Model"
+      ],
+      "cnblogsTags": [],
+      "series": null,
+      "readingTimeMinutes": 34,
+      "charCount": 18827,
+      "cjkCharCount": 14114,
+      "enWordCount": 569,
+      "wordCount": 14683,
+      "counts": {
+        "tables": 2,
+        "codeBlocks": 1,
+        "mermaidBlocks": 0,
+        "images": 0,
+        "headings": 29,
+        "links": 1,
+        "blockquotes": 1
+      },
+      "sourceStats": {
+        "views": 4,
+        "comments": 0,
+        "diggs": 0
+      },
+      "images": [],
+      "headings": [
+        {
+          "level": 2,
+          "text": "引言",
+          "id": "引言"
+        },
+        {
+          "level": 2,
+          "text": "一、这些 agent 有什么不同",
+          "id": "一这些-agent-有什么不同"
+        },
+        {
+          "level": 2,
+          "text": "二、旧设计的问题",
+          "id": "二旧设计的问题"
+        },
+        {
+          "level": 2,
+          "text": "三、新设计的组成",
+          "id": "三新设计的组成"
+        },
+        {
+          "level": 2,
+          "text": "四、日志",
+          "id": "四日志"
+        },
+        {
+          "level": 3,
+          "text": "4.1 表结构",
+          "id": "41-表结构"
+        },
+        {
+          "level": 3,
+          "text": "4.2 从日志生成上下文和页面",
+          "id": "42-从日志生成上下文和页面"
+        },
+        {
+          "level": 3,
+          "text": "4.3 用追加实现修改",
+          "id": "43-用追加实现修改"
+        },
+        {
+          "level": 3,
+          "text": "4.4 世界状态",
+          "id": "44-世界状态"
+        },
+        {
+          "level": 2,
+          "text": "五、前缀缓存和 append-only",
+          "id": "五前缀缓存和-append-only"
+        },
+        {
+          "level": 2,
+          "text": "六、队列和轮次",
+          "id": "六队列和轮次"
+        },
+        {
+          "level": 3,
+          "text": "6.1 唯一的入口",
+          "id": "61-唯一的入口"
+        },
+        {
+          "level": 3,
+          "text": "6.2 轮次只存在于 worker 的循环里",
+          "id": "62-轮次只存在于-worker-的循环里"
+        },
+        {
+          "level": 2,
+          "text": "七、故障处理",
+          "id": "七故障处理"
+        },
+        {
+          "level": 3,
+          "text": "7.1 提交点",
+          "id": "71-提交点"
+        },
+        {
+          "level": 3,
+          "text": "7.2 把不确定的结果告诉模型",
+          "id": "72-把不确定的结果告诉模型"
+        },
+        {
+          "level": 3,
+          "text": "7.3 每个会话只有一个 worker",
+          "id": "73-每个会话只有一个-worker"
+        },
+        {
+          "level": 3,
+          "text": "7.4 信号投递",
+          "id": "74-信号投递"
+        },
+        {
+          "level": 2,
+          "text": "八、每一轮重新确定身份",
+          "id": "八每一轮重新确定身份"
+        },
+        {
+          "level": 2,
+          "text": "九、bot 通过工具说话",
+          "id": "九bot-通过工具说话"
+        },
+        {
+          "level": 2,
+          "text": "十、agent 由配置定义",
+          "id": "十agent-由配置定义"
+        },
+        {
+          "level": 2,
+          "text": "十一、两个例子",
+          "id": "十一两个例子"
+        },
+        {
+          "level": 2,
+          "text": "十二、设计原则",
+          "id": "十二设计原则"
+        },
+        {
+          "level": 2,
+          "text": "十三、这套设计的局限：上下文只会变长",
+          "id": "十三这套设计的局限上下文只会变长"
+        },
+        {
+          "level": 3,
+          "text": "13.1 常驻 agent 的使用方式让问题更严重",
+          "id": "131-常驻-agent-的使用方式让问题更严重"
+        },
+        {
+          "level": 3,
+          "text": "13.2 哪些部分需要修改",
+          "id": "132-哪些部分需要修改"
+        },
+        {
+          "level": 3,
+          "text": "13.3 另一种上下文管理方式",
+          "id": "133-另一种上下文管理方式"
+        },
+        {
+          "level": 2,
+          "text": "十四、代价与没有做的事",
+          "id": "十四代价与没有做的事"
+        },
+        {
+          "level": 2,
+          "text": "结语",
+          "id": "结语"
+        }
+      ]
+    },
+    {
+      "order": 3,
+      "id": "23317819",
+      "slug": "four-agent-harnesses-comparison",
+      "title": "四个 Agent Harness 深度对比：pi、DeepSeek Harness、Grok Build、Codex",
+      "date": "2026-10-15 17:07",
+      "dateOnly": "2026-10-15",
+      "dateISO": "2026-10-15T17:07:00+08:00",
+      "publishedUTC": "2026-10-15T09:08:00Z",
+      "author": "tokamak9000",
+      "sourceUrl": "https://www.cnblogs.com/tokamak9000/p/23317819",
+      "markdownPath": "posts/four-agent-harnesses-comparison.md",
+      "rawHtmlPath": "raw/23317819.html",
+      "excerpt": "copiloted by Claude 本文写给有经验的 harness 开发者。正文按主题横向比较四个项目，最后单独列出&quot;最值得借鉴&quot;的做法和&quot;可能你没想到的问题&quot;。 所有结论都来自对源码、源码注释和仓库内 README 的阅读。凡是标注&quot;推断&quot;或&quot;未核实&quot;的地方，表示我没有在代码里逐行确认。 整",
+      "summary": "Deep source-code-level cross-comparison of four agent harnesses (pi/pi-durable, DeepSeek Harness, Grok Build, and Codex) across persistence, crash recovery, loop orchestration, safety/sandboxing, and extensibility.",
+      "tags": [
+        "Agent Harness",
+        "pi",
+        "DeepSeek Harness",
+        "Grok Build",
+        "Codex",
+        "Comparison"
+      ],
+      "cnblogsTags": [],
+      "series": null,
+      "readingTimeMinutes": 88,
+      "charCount": 48117,
+      "cjkCharCount": 35984,
+      "enWordCount": 1650,
+      "wordCount": 37634,
+      "counts": {
+        "tables": 2,
+        "codeBlocks": 0,
+        "mermaidBlocks": 0,
+        "images": 0,
+        "headings": 59,
+        "links": 6,
+        "blockquotes": 1
+      },
+      "sourceStats": {
+        "views": 388,
+        "comments": 0,
+        "diggs": 0
+      },
+      "images": [],
+      "headings": [
+        {
+          "level": 2,
+          "text": "整体印象",
+          "id": "整体印象"
+        },
+        {
+          "level": 2,
+          "text": "一、持久化与恢复模型",
+          "id": "一持久化与恢复模型"
+        },
+        {
+          "level": 3,
+          "text": "1. 事实来源是什么",
+          "id": "1-事实来源是什么"
+        },
+        {
+          "level": 3,
+          "text": "2. 崩溃恢复：工具执行到一半时进程死了怎么办",
+          "id": "2-崩溃恢复工具执行到一半时进程死了怎么办"
+        },
+        {
+          "level": 3,
+          "text": "3. 分叉、回退与撤销文件修改",
+          "id": "3-分叉回退与撤销文件修改"
+        },
+        {
+          "level": 2,
+          "text": "二、编排：状态机、输入排队、并发与取消",
+          "id": "二编排状态机输入排队并发与取消"
+        },
+        {
+          "level": 3,
+          "text": "1. 循环结构",
+          "id": "1-循环结构"
+        },
+        {
+          "level": 4,
+          "text": "pi：一个只管\"请求、执行、判断\"的小内核",
+          "id": "pi一个只管请求执行判断的小内核"
+        },
+        {
+          "level": 4,
+          "text": "DeepSeek Harness：一台先写日志、再做事的状态机",
+          "id": "deepseek-harness一台先写日志再做事的状态机"
+        },
+        {
+          "level": 4,
+          "text": "Grok Build：在模型\"说做完了\"之后设置多道关卡",
+          "id": "grok-build在模型说做完了之后设置多道关卡"
+        },
+        {
+          "level": 4,
+          "text": "Codex：用一个条件统一\"模型还有事\"和\"用户还有话\"",
+          "id": "codex用一个条件统一模型还有事和用户还有话"
+        },
+        {
+          "level": 4,
+          "text": "横向比较",
+          "id": "横向比较"
+        },
+        {
+          "level": 3,
+          "text": "2. 用户中途输入：插话、排队和静默注入",
+          "id": "2-用户中途输入插话排队和静默注入"
+        },
+        {
+          "level": 3,
+          "text": "3. 工具并发与顺序保证",
+          "id": "3-工具并发与顺序保证"
+        },
+        {
+          "level": 3,
+          "text": "4. 取消的不变量",
+          "id": "4-取消的不变量"
+        },
+        {
+          "level": 3,
+          "text": "5. Agent 配置：可复用的角色定义",
+          "id": "5-agent-配置可复用的角色定义"
+        },
+        {
+          "level": 4,
+          "text": "pi",
+          "id": "pi"
+        },
+        {
+          "level": 4,
+          "text": "DeepSeek Harness",
+          "id": "deepseek-harness"
+        },
+        {
+          "level": 4,
+          "text": "Grok Build",
+          "id": "grok-build"
+        },
+        {
+          "level": 4,
+          "text": "Codex",
+          "id": "codex"
+        },
+        {
+          "level": 3,
+          "text": "6. 子 agent 与多 agent 协作",
+          "id": "6-子-agent-与多-agent-协作"
+        },
+        {
+          "level": 4,
+          "text": "pi 主程序",
+          "id": "pi-主程序"
+        },
+        {
+          "level": 4,
+          "text": "pi-durable",
+          "id": "pi-durable"
+        },
+        {
+          "level": 4,
+          "text": "DeepSeek Harness",
+          "id": "deepseek-harness-1"
+        },
+        {
+          "level": 4,
+          "text": "Grok Build",
+          "id": "grok-build-1"
+        },
+        {
+          "level": 4,
+          "text": "Codex",
+          "id": "codex-1"
+        },
+        {
+          "level": 4,
+          "text": "\"Ralph 式\"循环",
+          "id": "ralph-式循环"
+        },
+        {
+          "level": 4,
+          "text": "横向比较",
+          "id": "横向比较-1"
+        },
+        {
+          "level": 2,
+          "text": "三、\"Harness 工程\"：如何纠正模型的行为",
+          "id": "三harness-工程如何纠正模型的行为"
+        },
+        {
+          "level": 3,
+          "text": "1. 防止\"打转\"：重复调用同一个工具",
+          "id": "1-防止打转重复调用同一个工具"
+        },
+        {
+          "level": 3,
+          "text": "2. 防止\"偷懒\"和\"提前放弃\"",
+          "id": "2-防止偷懒和提前放弃"
+        },
+        {
+          "level": 3,
+          "text": "3. 输出被截断后的抢救",
+          "id": "3-输出被截断后的抢救"
+        },
+        {
+          "level": 3,
+          "text": "4. 按模型切换\"工具人格\"",
+          "id": "4-按模型切换工具人格"
+        },
+        {
+          "level": 3,
+          "text": "5. 提醒注入在什么位置",
+          "id": "5-提醒注入在什么位置"
+        },
+        {
+          "level": 3,
+          "text": "6. 延迟加载工具与工具搜索",
+          "id": "6-延迟加载工具与工具搜索"
+        },
+        {
+          "level": 3,
+          "text": "7. 让模型写程序来调用工具：Code mode 与 PTC",
+          "id": "7-让模型写程序来调用工具code-mode-与-ptc"
+        },
+        {
+          "level": 3,
+          "text": "8. 工具集变化的通告与 prompt cache 保护",
+          "id": "8-工具集变化的通告与-prompt-cache-保护"
+        },
+        {
+          "level": 2,
+          "text": "四、上下文工程",
+          "id": "四上下文工程"
+        },
+        {
+          "level": 3,
+          "text": "1. System prompt 与\"世界状态\"",
+          "id": "1-system-prompt-与世界状态"
+        },
+        {
+          "level": 3,
+          "text": "2. AGENTS.md 与规则文件",
+          "id": "2-agentsmd-与规则文件"
+        },
+        {
+          "level": 3,
+          "text": "3. 压缩：什么时候做、怎么做、什么能留下",
+          "id": "3-压缩什么时候做怎么做什么能留下"
+        },
+        {
+          "level": 3,
+          "text": "4. 工具输出过大时的截断与溢出",
+          "id": "4-工具输出过大时的截断与溢出"
+        },
+        {
+          "level": 3,
+          "text": "5. 图片",
+          "id": "5-图片"
+        },
+        {
+          "level": 3,
+          "text": "6. Token 计数",
+          "id": "6-token-计数"
+        },
+        {
+          "level": 3,
+          "text": "7. 长期记忆",
+          "id": "7-长期记忆"
+        },
+        {
+          "level": 4,
+          "text": "Codex：先逐会话提取，再全局整理",
+          "id": "codex先逐会话提取再全局整理"
+        },
+        {
+          "level": 4,
+          "text": "Grok：两套互相隔离的记忆实现",
+          "id": "grok两套互相隔离的记忆实现"
+        },
+        {
+          "level": 4,
+          "text": "DeepSeek Harness 与 pi",
+          "id": "deepseek-harness-与-pi"
+        },
+        {
+          "level": 4,
+          "text": "设计取舍的比较",
+          "id": "设计取舍的比较"
+        },
+        {
+          "level": 2,
+          "text": "五、安全与审批架构",
+          "id": "五安全与审批架构"
+        },
+        {
+          "level": 2,
+          "text": "六、扩展模型",
+          "id": "六扩展模型"
+        },
+        {
+          "level": 3,
+          "text": "1. pi：会话层把循环转述成事件，扩展是事件的监听者",
+          "id": "1-pi会话层把循环转述成事件扩展是事件的监听者"
+        },
+        {
+          "level": 3,
+          "text": "2. DeepSeek Harness：整个产品都是插件，扩展只是再加一个插件",
+          "id": "2-deepseek-harness整个产品都是插件扩展只是再加一个插件"
+        },
+        {
+          "level": 3,
+          "text": "3. Grok Build 与 Codex",
+          "id": "3-grok-build-与-codex"
+        },
+        {
+          "level": 3,
+          "text": "4. 对照：Claude Code 的 mods",
+          "id": "4-对照claude-code-的-mods"
+        },
+        {
+          "level": 3,
+          "text": "5. 横向比较",
+          "id": "5-横向比较"
+        },
+        {
+          "level": 2,
+          "text": "七、他们显式处理过的失败模式（可当作检查清单）",
+          "id": "七他们显式处理过的失败模式可当作检查清单"
+        },
+        {
+          "level": 2,
+          "text": "八、最值得借鉴（按投入产出比排序）",
+          "id": "八最值得借鉴按投入产出比排序"
+        },
+        {
+          "level": 2,
+          "text": "九、可能你没想到的问题",
+          "id": "九可能你没想到的问题"
+        }
+      ]
+    },
+    {
+      "order": 4,
+      "id": "23109770",
+      "slug": "how-grok-bot-works",
+      "title": "Grok bot 是怎样工作的",
+      "date": "2026-09-24 13:52",
+      "dateOnly": "2026-09-24",
+      "dateISO": "2026-09-24T13:52:00+08:00",
+      "publishedUTC": "2026-09-24T05:52:00Z",
+      "author": "tokamak9000",
+      "sourceUrl": "https://www.cnblogs.com/tokamak9000/p/23109770",
+      "markdownPath": "posts/how-grok-bot-works.md",
+      "rawHtmlPath": "raw/23109770.html",
+      "excerpt": "Grok Bot 0.18 技术架构解析：从单步循环到多代理协作 你说得对，但是《Grok Bot》是由 SpaceXAI 自主研发的一款全新桌面多智能体协作应用。应用发生在一个被称作「工作区」的虚拟世界，在这里，被用户选中的 Bot 将被授予「独立记忆」，导引大模型之力。你将扮演一位名为「打工人」",
+      "summary": "Dissects the reverse-engineered architecture of Grok Bot 0.18, covering its Electron/Host single-agent Turn/Step loop, KV-cache context assembly, tool governance, data isolation, and multi-agent collaboration workflows.",
+      "tags": [
+        "Grok Bot",
+        "Multi-Agent",
+        "Architecture",
+        "Electron",
+        "Reverse Engineering"
+      ],
+      "cnblogsTags": [],
+      "series": null,
+      "readingTimeMinutes": 25,
+      "charCount": 15063,
+      "cjkCharCount": 9436,
+      "enWordCount": 797,
+      "wordCount": 10233,
+      "counts": {
+        "tables": 5,
+        "codeBlocks": 0,
+        "mermaidBlocks": 0,
+        "images": 0,
+        "headings": 19,
+        "links": 0,
+        "blockquotes": 0
+      },
+      "sourceStats": {
+        "views": 93,
+        "comments": 0,
+        "diggs": 0
+      },
+      "images": [],
+      "headings": [
+        {
+          "level": 1,
+          "text": "Grok Bot 0.18 技术架构解析：从单步循环到多代理协作",
+          "id": "grok-bot-018-技术架构解析从单步循环到多代理协作"
+        },
+        {
+          "level": 2,
+          "text": "一、 客户端进程与单代理执行循环",
+          "id": "一-客户端进程与单代理执行循环"
+        },
+        {
+          "level": 3,
+          "text": "1. 模型调用与网络边界",
+          "id": "1-模型调用与网络边界"
+        },
+        {
+          "level": 3,
+          "text": "2. Turn 与 Step 的生命周期",
+          "id": "2-turn-与-step-的生命周期"
+        },
+        {
+          "level": 3,
+          "text": "3. 文本上屏机制：SendMessage 与补偿重试",
+          "id": "3-文本上屏机制sendmessage-与补偿重试"
+        },
+        {
+          "level": 2,
+          "text": "二、 上下文组装与运行保护",
+          "id": "二-上下文组装与运行保护"
+        },
+        {
+          "level": 3,
+          "text": "1. 消息列表拼装与 KV Cache 复用",
+          "id": "1-消息列表拼装与-kv-cache-复用"
+        },
+        {
+          "level": 3,
+          "text": "2. 自动摘要阈值",
+          "id": "2-自动摘要阈值"
+        },
+        {
+          "level": 3,
+          "text": "3. 输出截断重试与重复文本检测",
+          "id": "3-输出截断重试与重复文本检测"
+        },
+        {
+          "level": 3,
+          "text": "4. 工具执行管控：自动审批、文件锁与 MCP 输出转存",
+          "id": "4-工具执行管控自动审批文件锁与-mcp-输出转存"
+        },
+        {
+          "level": 2,
+          "text": "三、 代理形态与数据隔离",
+          "id": "三-代理形态与数据隔离"
+        },
+        {
+          "level": 3,
+          "text": "1. 三类代理的身份与生命周期",
+          "id": "1-三类代理的身份与生命周期"
+        },
+        {
+          "level": 3,
+          "text": "2. 数据隔离与传递规则",
+          "id": "2-数据隔离与传递规则"
+        },
+        {
+          "level": 2,
+          "text": "四、 通信通道与运行队列调度",
+          "id": "四-通信通道与运行队列调度"
+        },
+        {
+          "level": 2,
+          "text": "五、 多代理协作的具体工作流",
+          "id": "五-多代理协作的具体工作流"
+        },
+        {
+          "level": 3,
+          "text": "1. 同级代理通信（SendToAgent）",
+          "id": "1-同级代理通信sendtoagent"
+        },
+        {
+          "level": 3,
+          "text": "2. 群聊房间编排与跨用户中继",
+          "id": "2-群聊房间编排与跨用户中继"
+        },
+        {
+          "level": 3,
+          "text": "3. 任务子代理（Task）与执行环境（target.type）",
+          "id": "3-任务子代理task与执行环境targettype"
+        },
+        {
+          "level": 2,
+          "text": "六、 代码强制约束与提示词约束的边界",
+          "id": "六-代码强制约束与提示词约束的边界"
+        }
+      ]
+    },
+    {
+      "order": 5,
+      "id": "22685061",
+      "slug": "grok-build-04-tool-list-and-subagents",
+      "title": "Grok Build 是如何工作的（四）：工具表的决定和 sub agents 调度",
+      "date": "2026-08-25 21:54",
+      "dateOnly": "2026-08-25",
+      "dateISO": "2026-08-25T21:54:00+08:00",
+      "publishedUTC": "2026-08-25T13:54:00Z",
+      "author": "tokamak9000",
+      "sourceUrl": "https://www.cnblogs.com/tokamak9000/p/22685061",
+      "markdownPath": "posts/grok-build-04-tool-list-and-subagents.md",
+      "rawHtmlPath": "raw/22685061.html",
+      "excerpt": "Grok Build 是如何工作的（四）：工具表与子 session 上一章说明了 compact 和四类减负。第二章说明过：每次模型调用都会在请求的 tools 字段里放一份客户端 tool 定义，这份定义不写入历史正文。 本章写三部分： 工具清单的确定方式，以及组装顺序。 终端命令的等待时间，以",
+      "summary": "Details how Grok Build resolves and orders client tool lists from Agent definitions, manages foreground/background terminal commands, and creates, queues, awaits, and cancels sub-sessions (spawn_subagent, workflow, /goal).",
+      "tags": [
+        "Grok Build",
+        "Agent Harness",
+        "Tool Registry",
+        "Subagents",
+        "Terminal"
+      ],
+      "cnblogsTags": [],
+      "series": {
+        "id": "grok-build",
+        "title": "Grok Build 是如何工作的",
+        "part": 4,
+        "total": 4
+      },
+      "readingTimeMinutes": 22,
+      "charCount": 15214,
+      "cjkCharCount": 7644,
+      "enWordCount": 927,
+      "wordCount": 8571,
+      "counts": {
+        "tables": 18,
+        "codeBlocks": 0,
+        "mermaidBlocks": 2,
+        "images": 1,
+        "headings": 17,
+        "links": 0,
+        "blockquotes": 1
+      },
+      "sourceStats": {
+        "views": 63,
+        "comments": 0,
+        "diggs": 0
+      },
+      "images": [
+        {
+          "filename": "post-22685061-img-1.png",
+          "path": "assets/images/post-22685061-img-1.png",
+          "markdownRef": "../assets/images/post-22685061-img-1.png",
+          "alt": "tool-list-assembly.drawio",
+          "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202609/3756839-20260924135041892-419234266.png",
+          "width": 1415,
+          "height": 1343,
+          "bytes": 195468,
+          "mimeType": "image/png"
+        }
+      ],
+      "headings": [
+        {
+          "level": 1,
+          "text": "Grok Build 是如何工作的（四）：工具表与子 session",
+          "id": "grok-build-是如何工作的四工具表与子-session"
+        },
+        {
+          "level": 2,
+          "text": "1. 工具清单由 Agent 定义决定",
+          "id": "1-工具清单由-agent-定义决定"
+        },
+        {
+          "level": 2,
+          "text": "2. 工具清单的组装顺序",
+          "id": "2-工具清单的组装顺序"
+        },
+        {
+          "level": 2,
+          "text": "3. 终端命令",
+          "id": "3-终端命令"
+        },
+        {
+          "level": 3,
+          "text": "前台命令的等待时间",
+          "id": "前台命令的等待时间"
+        },
+        {
+          "level": 3,
+          "text": "等待期间把前台进程转入后台",
+          "id": "等待期间把前台进程转入后台"
+        },
+        {
+          "level": 3,
+          "text": "后台进程的结束条件",
+          "id": "后台进程的结束条件"
+        },
+        {
+          "level": 3,
+          "text": "进程结束后的完成通知",
+          "id": "进程结束后的完成通知"
+        },
+        {
+          "level": 2,
+          "text": "4. 子 session 的创建、等待与结果",
+          "id": "4-子-session-的创建等待与结果"
+        },
+        {
+          "level": 3,
+          "text": "三种创建子 session 的方式",
+          "id": "三种创建子-session-的方式"
+        },
+        {
+          "level": 3,
+          "text": "spawn_subagent 的参数",
+          "id": "spawn_subagent-的参数"
+        },
+        {
+          "level": 3,
+          "text": "子 session 启动之后能读到的内容",
+          "id": "子-session-启动之后能读到的内容"
+        },
+        {
+          "level": 3,
+          "text": "子 session 的启动步骤",
+          "id": "子-session-的启动步骤"
+        },
+        {
+          "level": 3,
+          "text": "spawn_subagent 的返回时机",
+          "id": "spawn_subagent-的返回时机"
+        },
+        {
+          "level": 3,
+          "text": "等待期间的下一条用户消息",
+          "id": "等待期间的下一条用户消息"
+        },
+        {
+          "level": 3,
+          "text": "取消",
+          "id": "取消"
+        },
+        {
+          "level": 3,
+          "text": "子 session 结束之后交给父 session 的内容",
+          "id": "子-session-结束之后交给父-session-的内容"
+        }
+      ]
+    },
+    {
+      "order": 6,
+      "id": "22259281",
+      "slug": "grok-build-03-compact-and-context-reduction",
+      "title": "Grok Build 是如何工作的（三）：compact 与会话减负",
+      "date": "2026-08-05 22:59",
+      "dateOnly": "2026-08-05",
+      "dateISO": "2026-08-05T22:59:00+08:00",
+      "publishedUTC": "2026-08-05T14:59:00Z",
+      "author": "tokamak9000",
+      "sourceUrl": "https://www.cnblogs.com/tokamak9000/p/22259281",
+      "markdownPath": "posts/grok-build-03-compact-and-context-reduction.md",
+      "rawHtmlPath": "raw/22259281.html",
+      "excerpt": "阅读顺序：四份历史数据 → 四类减负机制 → 摘要 compact 的 two-pass → compaction mode → 时间线与速查。 术语： 词 含义 soft-trim 超长 tool 正文保留文首 + 分隔标记 + 文尾，中间删除 hard-clear tool 正文整段换成固定占位",
+      "summary": "Explains Grok Build's four session history stores and four context-reduction mechanisms: request-clone tool trimming (soft-trim/hard-clear), in-memory hard-clear, old-image stripping, and single/two-pass summary compaction.",
+      "tags": [
+        "Grok Build",
+        "Agent Harness",
+        "Context Compaction",
+        "Memory Management"
+      ],
+      "cnblogsTags": [],
+      "series": {
+        "id": "grok-build",
+        "title": "Grok Build 是如何工作的",
+        "part": 3,
+        "total": 4
+      },
+      "readingTimeMinutes": 7,
+      "charCount": 4735,
+      "cjkCharCount": 2244,
+      "enWordCount": 368,
+      "wordCount": 2612,
+      "counts": {
+        "tables": 8,
+        "codeBlocks": 1,
+        "mermaidBlocks": 0,
+        "images": 1,
+        "headings": 12,
+        "links": 0,
+        "blockquotes": 1
+      },
+      "sourceStats": {
+        "views": 67,
+        "comments": 0,
+        "diggs": 0
+      },
+      "images": [
+        {
+          "filename": "post-22259281-img-1.png",
+          "path": "assets/images/post-22259281-img-1.png",
+          "markdownRef": "../assets/images/post-22259281-img-1.png",
+          "alt": "compact-flow",
+          "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202608/3756839-20260805225848299-1664078333.png",
+          "width": 4070,
+          "height": 9725,
+          "bytes": 2211997,
+          "mimeType": "image/png"
+        }
+      ],
+      "headings": [
+        {
+          "level": 2,
+          "text": "1. 四份与会话历史相关的数据",
+          "id": "1-四份与会话历史相关的数据"
+        },
+        {
+          "level": 2,
+          "text": "2. 四类减负机制",
+          "id": "2-四类减负机制"
+        },
+        {
+          "level": 4,
+          "text": "请求副本 tool 裁剪",
+          "id": "请求副本-tool-裁剪"
+        },
+        {
+          "level": 4,
+          "text": "内存 hard-clear",
+          "id": "内存-hard-clear"
+        },
+        {
+          "level": 4,
+          "text": "请求体体积控制（旧图）",
+          "id": "请求体体积控制旧图"
+        },
+        {
+          "level": 4,
+          "text": "摘要 compact",
+          "id": "摘要-compact"
+        },
+        {
+          "level": 2,
+          "text": "3. 摘要 compact 内核：single-pass 与 two-pass",
+          "id": "3-摘要-compact-内核single-pass-与-two-pass"
+        },
+        {
+          "level": 4,
+          "text": "single-pass",
+          "id": "single-pass"
+        },
+        {
+          "level": 4,
+          "text": "two-pass",
+          "id": "two-pass"
+        },
+        {
+          "level": 2,
+          "text": "4. compaction mode（摘要 compact 成功之后）",
+          "id": "4-compaction-mode摘要-compact-成功之后"
+        },
+        {
+          "level": 2,
+          "text": "5. 同一次 turn 内的相对顺序",
+          "id": "5-同一次-turn-内的相对顺序"
+        },
+        {
+          "level": 2,
+          "text": "6. 机制对照（速查）",
+          "id": "6-机制对照速查"
+        }
+      ]
+    },
+    {
+      "order": 7,
+      "id": "22259230",
+      "slug": "grok-build-02-model-invocation",
+      "title": "Grok Build 是如何工作的（二）：模型调用",
+      "date": "2026-08-05 22:56",
+      "dateOnly": "2026-08-05",
+      "dateISO": "2026-08-05T22:56:00+08:00",
+      "publishedUTC": "2026-08-05T14:57:00Z",
+      "author": "tokamak9000",
+      "sourceUrl": "https://www.cnblogs.com/tokamak9000/p/22259230",
+      "markdownPath": "posts/grok-build-02-model-invocation.md",
+      "rawHtmlPath": "raw/22259230.html",
+      "excerpt": "上一章说明了三层循环。本章说明 L3 内的一次模型调用：请求如何组装、如何发 HTTP 并处理流式响应、结果如何写回、默认使用哪一类 API，以及 Session 与模型调用层的边界。 Copiloted by Grok Build. 一次模型调用的流程 1. 确定本轮请求附带内容 Turn 在调用",
+      "summary": "Explains a single LLM invocation inside Grok Build's L3 loop: request assembly, API backend protocol mapping (Responses, Chat Completions, Messages), streaming write-back, retry/doom-loop handling, and the Session vs. model-call layer boundary.",
+      "tags": [
+        "Grok Build",
+        "Agent Harness",
+        "LLM API",
+        "Streaming",
+        "Error Handling"
+      ],
+      "cnblogsTags": [],
+      "series": {
+        "id": "grok-build",
+        "title": "Grok Build 是如何工作的",
+        "part": 2,
+        "total": 4
+      },
+      "readingTimeMinutes": 11,
+      "charCount": 7447,
+      "cjkCharCount": 3503,
+      "enWordCount": 557,
+      "wordCount": 4060,
+      "counts": {
+        "tables": 8,
+        "codeBlocks": 3,
+        "mermaidBlocks": 0,
+        "images": 0,
+        "headings": 32,
+        "links": 0,
+        "blockquotes": 2
+      },
+      "sourceStats": {
+        "views": 38,
+        "comments": 0,
+        "diggs": 0
+      },
+      "images": [],
+      "headings": [
+        {
+          "level": 2,
+          "text": "一次模型调用的流程",
+          "id": "一次模型调用的流程"
+        },
+        {
+          "level": 3,
+          "text": "1. 确定本轮请求附带内容",
+          "id": "1-确定本轮请求附带内容"
+        },
+        {
+          "level": 3,
+          "text": "2. 由对话状态生成请求",
+          "id": "2-由对话状态生成请求"
+        },
+        {
+          "level": 3,
+          "text": "3. 提交到模型调用层",
+          "id": "3-提交到模型调用层"
+        },
+        {
+          "level": 3,
+          "text": "4. 流式过程",
+          "id": "4-流式过程"
+        },
+        {
+          "level": 3,
+          "text": "5. 写回对话状态",
+          "id": "5-写回对话状态"
+        },
+        {
+          "level": 2,
+          "text": "API backend 与中间表示",
+          "id": "api-backend-与中间表示"
+        },
+        {
+          "level": 3,
+          "text": "默认路径",
+          "id": "默认路径"
+        },
+        {
+          "level": 3,
+          "text": "Backend 能力差异",
+          "id": "backend-能力差异"
+        },
+        {
+          "level": 2,
+          "text": "中间类型",
+          "id": "中间类型"
+        },
+        {
+          "level": 2,
+          "text": "模型调用层：请求、流、重试、取消",
+          "id": "模型调用层请求流重试取消"
+        },
+        {
+          "level": 3,
+          "text": "同一次提交里的多次 HTTP",
+          "id": "同一次提交里的多次-http"
+        },
+        {
+          "level": 3,
+          "text": "网络 / 瞬时失败重试",
+          "id": "网络-瞬时失败重试"
+        },
+        {
+          "level": 3,
+          "text": "Doom-loop 重发",
+          "id": "doom-loop-重发"
+        },
+        {
+          "level": 4,
+          "text": "如何开启",
+          "id": "如何开启"
+        },
+        {
+          "level": 4,
+          "text": "服务端如何报告",
+          "id": "服务端如何报告"
+        },
+        {
+          "level": 4,
+          "text": "客户端何时真的丢弃并重发",
+          "id": "客户端何时真的丢弃并重发"
+        },
+        {
+          "level": 4,
+          "text": "与网络重试、与 L3 的边界",
+          "id": "与网络重试与-l3-的边界"
+        },
+        {
+          "level": 3,
+          "text": "取消",
+          "id": "取消"
+        },
+        {
+          "level": 3,
+          "text": "结果如何交回",
+          "id": "结果如何交回"
+        },
+        {
+          "level": 2,
+          "text": "Session 在调用失败后的处理",
+          "id": "session-在调用失败后的处理"
+        },
+        {
+          "level": 3,
+          "text": "上下文超限",
+          "id": "上下文超限"
+        },
+        {
+          "level": 3,
+          "text": "Compact",
+          "id": "compact"
+        },
+        {
+          "level": 3,
+          "text": "401",
+          "id": "401"
+        },
+        {
+          "level": 3,
+          "text": "encrypted_content 无法解密",
+          "id": "encrypted_content-无法解密"
+        },
+        {
+          "level": 3,
+          "text": "调用前提前执行的步骤",
+          "id": "调用前提前执行的步骤"
+        },
+        {
+          "level": 2,
+          "text": "结构化输出",
+          "id": "结构化输出"
+        },
+        {
+          "level": 2,
+          "text": "实际发往模型服务的 JSON 形态（概要）",
+          "id": "实际发往模型服务的-json-形态概要"
+        },
+        {
+          "level": 3,
+          "text": "Responses（grok-4.5 默认）",
+          "id": "responsesgrok-45-默认"
+        },
+        {
+          "level": 3,
+          "text": "Chat Completions",
+          "id": "chat-completions"
+        },
+        {
+          "level": 3,
+          "text": "Messages",
+          "id": "messages"
+        },
+        {
+          "level": 2,
+          "text": "模型调用小结",
+          "id": "模型调用小结"
+        }
+      ]
+    },
+    {
+      "order": 8,
+      "id": "22259180",
+      "slug": "grok-build-01-three-layer-loops",
+      "title": "Grok Build 是如何工作的（一）：三层循环",
+      "date": "2026-08-05 22:55",
+      "dateOnly": "2026-08-05",
+      "dateISO": "2026-08-05T22:55:00+08:00",
+      "publishedUTC": "2026-08-05T14:55:00Z",
+      "author": "tokamak9000",
+      "sourceUrl": "https://www.cnblogs.com/tokamak9000/p/22259180",
+      "markdownPath": "posts/grok-build-01-three-layer-loops.md",
+      "rawHtmlPath": "raw/22259180.html",
+      "excerpt": "这是一个系列博客，剖析 Grok Build 是如何工作的。 Copiloted by Grok Build. 关于 Grok Build Grok Build 可能是现在最值得学习的“大而全”开源 Harness（这里说的大而全主要是和 Pi 对立，Pi 不是一个完全开箱即用的 Harness，它",
+      "summary": "Introduces the Grok Build deep-dive series by walking through its three nested execution loops: L1 Session loop, L2 Turn loop (goal/stop checks and continuations), and L3 sampling-and-tool loop.",
+      "tags": [
+        "Grok Build",
+        "Agent Harness",
+        "Execution Loop",
+        "Architecture"
+      ],
+      "cnblogsTags": [],
+      "series": {
+        "id": "grok-build",
+        "title": "Grok Build 是如何工作的",
+        "part": 1,
+        "total": 4
+      },
+      "readingTimeMinutes": 12,
+      "charCount": 8042,
+      "cjkCharCount": 3798,
+      "enWordCount": 637,
+      "wordCount": 4435,
+      "counts": {
+        "tables": 5,
+        "codeBlocks": 3,
+        "mermaidBlocks": 0,
+        "images": 4,
+        "headings": 20,
+        "links": 1,
+        "blockquotes": 5
+      },
+      "sourceStats": {
+        "views": 54,
+        "comments": 0,
+        "diggs": 0
+      },
+      "images": [
+        {
+          "filename": "post-22259180-img-1.jpg",
+          "path": "assets/images/post-22259180-img-1.jpg",
+          "markdownRef": "../assets/images/post-22259180-img-1.jpg",
+          "alt": "img",
+          "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204747308-2035941169.jpg",
+          "width": 571,
+          "height": 800,
+          "bytes": 73688,
+          "mimeType": "image/jpeg"
+        },
+        {
+          "filename": "post-22259180-img-2.jpg",
+          "path": "assets/images/post-22259180-img-2.jpg",
+          "markdownRef": "../assets/images/post-22259180-img-2.jpg",
+          "alt": "img",
+          "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204756377-1378085795.jpg",
+          "width": 800,
+          "height": 467,
+          "bytes": 49255,
+          "mimeType": "image/jpeg"
+        },
+        {
+          "filename": "post-22259180-img-3.jpg",
+          "path": "assets/images/post-22259180-img-3.jpg",
+          "markdownRef": "../assets/images/post-22259180-img-3.jpg",
+          "alt": "媒体 (3)",
+          "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204804547-1359623310.jpg",
+          "width": 1440,
+          "height": 5565,
+          "bytes": 1325567,
+          "mimeType": "image/jpeg"
+        },
+        {
+          "filename": "post-22259180-img-4.png",
+          "path": "assets/images/post-22259180-img-4.png",
+          "markdownRef": "../assets/images/post-22259180-img-4.png",
+          "alt": "grok-build-three-layer-loops",
+          "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204822600-1967581717.png",
+          "width": 7605,
+          "height": 9225,
+          "bytes": 3571757,
+          "mimeType": "image/png"
+        }
+      ],
+      "headings": [
+        {
+          "level": 2,
+          "text": "关于 Grok Build",
+          "id": "关于-grok-build"
+        },
+        {
+          "level": 2,
+          "text": "三层循环",
+          "id": "三层循环"
+        },
+        {
+          "level": 3,
+          "text": "Session 级别循环",
+          "id": "session-级别循环"
+        },
+        {
+          "level": 4,
+          "text": "命令 channel",
+          "id": "命令-channel"
+        },
+        {
+          "level": 4,
+          "text": "L1 在等什么",
+          "id": "l1-在等什么"
+        },
+        {
+          "level": 3,
+          "text": "Turn 循环",
+          "id": "turn-循环"
+        },
+        {
+          "level": 4,
+          "text": "L2 的 loop",
+          "id": "l2-的-loop"
+        },
+        {
+          "level": 5,
+          "text": "除 goal、stop 以外，L3 上的完成条件",
+          "id": "除-goalstop-以外l3-上的完成条件"
+        },
+        {
+          "level": 4,
+          "text": "goal 的判定",
+          "id": "goal-的判定"
+        },
+        {
+          "level": 4,
+          "text": "Stop 检查",
+          "id": "stop-检查"
+        },
+        {
+          "level": 4,
+          "text": "三种导致再次进入 L3 的机制",
+          "id": "三种导致再次进入-l3-的机制"
+        },
+        {
+          "level": 3,
+          "text": "采样与工具循环",
+          "id": "采样与工具循环"
+        },
+        {
+          "level": 4,
+          "text": "进入循环前",
+          "id": "进入循环前"
+        },
+        {
+          "level": 4,
+          "text": "每一圈大致顺序",
+          "id": "每一圈大致顺序"
+        },
+        {
+          "level": 4,
+          "text": "无 tool call：默认视为本段 L3 正常完成",
+          "id": "无-tool-call默认视为本段-l3-正常完成"
+        },
+        {
+          "level": 4,
+          "text": "有 tool call：执行后继续",
+          "id": "有-tool-call执行后继续"
+        },
+        {
+          "level": 4,
+          "text": "动作停滞（action stationarity）",
+          "id": "动作停滞action-stationarity"
+        },
+        {
+          "level": 4,
+          "text": "其它结束 / 特殊结果",
+          "id": "其它结束-特殊结果"
+        },
+        {
+          "level": 4,
+          "text": "和 L2、完成条件的边界",
+          "id": "和-l2完成条件的边界"
+        },
+        {
+          "level": 3,
+          "text": "总结",
+          "id": "总结"
+        }
+      ]
+    }
+  ],
+  "images": [
+    {
+      "postId": "22685061",
+      "slug": "grok-build-04-tool-list-and-subagents",
+      "filename": "post-22685061-img-1.png",
+      "path": "assets/images/post-22685061-img-1.png",
+      "markdownRef": "../assets/images/post-22685061-img-1.png",
+      "alt": "tool-list-assembly.drawio",
+      "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202609/3756839-20260924135041892-419234266.png",
+      "width": 1415,
+      "height": 1343,
+      "bytes": 195468,
+      "mimeType": "image/png"
+    },
+    {
+      "postId": "22259281",
+      "slug": "grok-build-03-compact-and-context-reduction",
+      "filename": "post-22259281-img-1.png",
+      "path": "assets/images/post-22259281-img-1.png",
+      "markdownRef": "../assets/images/post-22259281-img-1.png",
+      "alt": "compact-flow",
+      "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202608/3756839-20260805225848299-1664078333.png",
+      "width": 4070,
+      "height": 9725,
+      "bytes": 2211997,
+      "mimeType": "image/png"
+    },
+    {
+      "postId": "22259180",
+      "slug": "grok-build-01-three-layer-loops",
+      "filename": "post-22259180-img-1.jpg",
+      "path": "assets/images/post-22259180-img-1.jpg",
+      "markdownRef": "../assets/images/post-22259180-img-1.jpg",
+      "alt": "img",
+      "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204747308-2035941169.jpg",
+      "width": 571,
+      "height": 800,
+      "bytes": 73688,
+      "mimeType": "image/jpeg"
+    },
+    {
+      "postId": "22259180",
+      "slug": "grok-build-01-three-layer-loops",
+      "filename": "post-22259180-img-2.jpg",
+      "path": "assets/images/post-22259180-img-2.jpg",
+      "markdownRef": "../assets/images/post-22259180-img-2.jpg",
+      "alt": "img",
+      "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204756377-1378085795.jpg",
+      "width": 800,
+      "height": 467,
+      "bytes": 49255,
+      "mimeType": "image/jpeg"
+    },
+    {
+      "postId": "22259180",
+      "slug": "grok-build-01-three-layer-loops",
+      "filename": "post-22259180-img-3.jpg",
+      "path": "assets/images/post-22259180-img-3.jpg",
+      "markdownRef": "../assets/images/post-22259180-img-3.jpg",
+      "alt": "媒体 (3)",
+      "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204804547-1359623310.jpg",
+      "width": 1440,
+      "height": 5565,
+      "bytes": 1325567,
+      "mimeType": "image/jpeg"
+    },
+    {
+      "postId": "22259180",
+      "slug": "grok-build-01-three-layer-loops",
+      "filename": "post-22259180-img-4.png",
+      "path": "assets/images/post-22259180-img-4.png",
+      "markdownRef": "../assets/images/post-22259180-img-4.png",
+      "alt": "grok-build-three-layer-loops",
+      "originalUrl": "https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204822600-1967581717.png",
+      "width": 7605,
+      "height": 9225,
+      "bytes": 3571757,
+      "mimeType": "image/png"
+    }
+  ]
+}

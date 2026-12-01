@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />            
+    <meta http-equiv="Cache-Control" content="no-transform" />
+    <meta http-equiv="Cache-Control" content="no-siteapp" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="referrer" content="origin-when-cross-origin" />
+    <title>Grok bot 是怎样工作的 - tokamak9000 - 博客园</title>
+    
+    <meta name="description" content="Grok Bot 0.18 技术架构解析：从单步循环到多代理协作 你说得对，但是《Grok Bot》是由 SpaceXAI 自主研发的一款全新桌面多智能体协作应用。应用发生在一个被称作「工作区」的虚拟世界，在这里，被用户选中的 Bot 将被授予「独立记忆」，导引大模型之力。你将扮演一位名为「打工人」" />    
+    <meta property="og:description" content="Grok Bot 0.18 技术架构解析：从单步循环到多代理协作 你说得对，但是《Grok Bot》是由 SpaceXAI 自主研发的一款全新桌面多智能体协作应用。应用发生在一个被称作「工作区」的虚拟世界，在这里，被用户选中的 Bot 将被授予「独立记忆」，导引大模型之力。你将扮演一位名为「打工人」" />
+    <meta property="og:image" content="https://assets.cnblogs.com/images/wechat-share.jpg" />
+    <meta property="bytedance:published_time" content="2026-09-24T13:52:04+08:00" />
+    
+    <link rel="stylesheet" href="/css/blog-common.min.css?v=6O_Ku8w_jYd3yw2BX9ElmxGv25AYbAQ-F6ZeOeZfxYc" />
+    
+    <link id="highlighter-theme-cnblogs" type="text/css" rel="stylesheet" href="/css/hljs/cnblogs.css?v=5J1NDtbnnIr2Rc2SdhEMlMxD4l9Eydj88B31E7_NhS4" />
+    <link type="text/css" rel="stylesheet" href="https://www.cnblogs.com/tokamak9000/custom.css?v=Hu/UAswMYr7NqEdo2WWoymEl6F0=" />
+    
+    <link id="mobile-style" media="only screen and (max-width: 767px)" type="text/css" rel="stylesheet" href="/css/mobile-common.min.css?v=a5tjm35tHR3Bq88JZf8V-jiXDhgs5wg823qWgRI6uRY" />
+    
+    <link id="favicon" rel="icon" type="image/x-icon" sizes="32x32" href="https://assets.cnblogs.com/favicon_v3_3.ico" />
+    <link id="favicon_svg" rel="icon" type="image/svg+xml" href="https://assets.cnblogs.com/favicon_v3_3.svg" />
+    <link rel="apple-touch-icon" href="https://assets.cnblogs.com/apple-touch-icon.png?v=2" />
+    <link rel="canonical" href="https://www.cnblogs.com/tokamak9000/p/23109770" />
+    <link type="application/rss+xml" rel="alternate" href="https://www.cnblogs.com/tokamak9000/rss" />
+    <link type="application/rsd+xml" rel="EditURI" href="https://www.cnblogs.com/tokamak9000/rsd.xml" />
+    <link type="application/wlwmanifest+xml" rel="wlwmanifest" href="https://www.cnblogs.com/tokamak9000/wlwmanifest.xml" />
+    
+    <script type="application/ld&#x2B;json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BlogPosting",
+      "@id": "https://www.cnblogs.com/tokamak9000/p/23109770",
+      "headline": "Grok bot 是怎样工作的",
+      "description": "Grok Bot 0.18 技术架构解析：从单步循环到多代理协作 你说得对，但是《Grok Bot》是由 SpaceXAI 自主研发的一款全新桌面多智能体协作应用。应用发生在一个被称作「工作区」的虚拟世界，在这里，被用户选中的 Bot 将被授予「独立记忆」，导引大模型之力。你将扮演一位名为「打工人」",
+      "image": [
+        
+      ],
+      "author": {
+        "@type": "Person",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "url": "https://www.cnblogs.com/tokamak9000/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.cnblogs.com/",
+        "name": "博客园",
+        "url": "https://www.cnblogs.com/"
+      },
+      "datePublished": "2026-09-24T13:52:00.0000000&#x2B;08:00",
+      "dateModified": "2026-10-18T16:12:00.0000000&#x2B;08:00",
+      "wordCount": "18032",
+      "isPartOf": {
+        "@type": "Blog",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://www.cnblogs.com/",
+          "name": "博客园"
+        }
+      }
+    }
+    </script>
+
+    <script>
+        var currentBlogId = 861162;
+        var currentBlogApp = 'tokamak9000';
+        var isLogined = false;
+        var isBlogOwner = false;
+        window.isCorp = false;
+        window.skinName = 'Custom';
+        var visitorUserId = '';
+        window.hasCustomScript = true;
+        window.cb_enable_mathjax = true;
+        window.mathEngine = 1;
+        window.codeHighlightEngine = 1;
+        window.enableCodeLineNumber = false;
+        window.codeHighlightTheme = 'cnblogs';
+        window.darkModeCodeHighlightTheme = 'vs2015';
+        window.isDarkCodeHighlightTheme = false;
+        window.isDarkModeCodeHighlightThemeDark = true;
+        window.isDisableCodeHighlighter = false;
+        window.enableCodeThemeTypeFollowSystem = false;
+        window.enableMacStyleCodeBlock = false;        
+    </script>
+        <script>
+            window.currentPostId = 23109770;
+            window.currentPostDateAdded = '2026-09-24 13:52';
+        </script>
+    <script src="https://assets.cnblogs.com/scripts/jquery-3.3.1.min.js"></script>
+    <script src="https://cdn-www.cnblogs.com/js/blog-common.min.js?v=ICCA_82J6NfMU-3JTCh6-1NhQ2YPWoKm1fSdhz6OM9A"></script>
+        <script>updateCustomBlogReferrer();</script>
+    
+</head>
+<body class="skin-custom has-navbar mathjax3">
+    <a name="top"></a>
+    <div id="top_nav" class="navbar forpc">
+        <nav id="nav_main" class="navbar-main">
+            <ul id="nav_left" class="navbar-list navbar-left">
+                <li class="navbar-branding">
+                    <a href="https://www.cnblogs.com/" title="开发者的网上家园" role="banner">
+                        <img src="//assets.cnblogs.com/logo.svg" alt="博客园logo" />
+                    </a>
+                </li>
+                <li><a href="https://cnblogs.vip/">会员</a></li>
+                <li><a href="https://cnblogs.vip/store">周边</a></li>
+                <li><a href="https://news.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-news')">新闻</a></li>
+                <li><a href="https://q.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-q')">博问</a></li>
+                <li><a href="https://ing.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-ing')">闪存</a></li>                
+                <li><a href="https://www.cnblogs.com/cmt/p/19316348">赞助商</a></li>
+                <li><a href="https://chat2db-ai.com/" target="_blank">Chat2DB</a></li>
+            </ul>
+            <ul id="nav_right" class="navbar-list navbar-right">
+                <li>
+                    <form id="zzk_search" class="navbar-search dropdown" action="https://zzk.cnblogs.com/s" method="get" role="search">
+                        <input name="w" id="zzk_search_input" placeholder="代码改变世界" type="search" tabindex="3" autocomplete="off" />
+                        <button id="zzk_search_button" onclick="window.navbarSearchManager.triggerActiveOption()">
+                            <img id="search_icon" class="focus-hidden" src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                            <img class="hidden focus-visible" src="//assets.cnblogs.com/icons/enter.svg" alt="搜索" />
+                        </button>
+                        <ul id="navbar_search_options" class="dropdown-menu quick-search-menu">
+                            <li tabindex="0" class="active" onclick="zzkSearch(event, document.getElementById('zzk_search_input').value)">
+                                <div class="keyword-wrapper">
+                                    <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                    <div class="keyword"></div>
+                                </div>
+                                <span class="search-area">所有博客</span>
+                            </li>
+                                    <li tabindex="1" onclick="zzkBlogSearch(event, 'tokamak9000', document.getElementById('zzk_search_input').value)">
+                                        <div class="keyword-wrapper">
+                                            <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                            <div class="keyword"></div>
+                                        </div>
+                                        <span class="search-area">当前博客</span>
+                                    </li>
+                        </ul>
+                    </form>
+                </li>
+                <li id="navbar_login_status" class="navbar-list">
+                    <a class="navbar-user-info navbar-blog" href="https://i.cnblogs.com/EditPosts.aspx?opt=1" alt="写随笔" title="写随笔">
+                        <img id="new_post_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/newpost.svg" alt="写随笔" />
+                    </a>
+                    <a id="navblog-myblog-icon" class="navbar-user-info navbar-blog" href="https://www.cnblogs.com/my" alt="我的博客" title="我的博客">
+                        <img id="myblog_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/myblog.svg" alt="我的博客" />
+                    </a>
+                    <a class="navbar-user-info navbar-message navbar-icon-wrapper" href="https://msg.cnblogs.com/" alt="短消息" title="短消息">
+                        <img id="msg_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/message.svg" alt="短消息" />
+                        <span id="msg_count" style="display: none"></span>
+                    </a>
+                    <a id="navbar_lite_mode_indicator" data-current-page="blog" style="display: none" href="javascript:void(0)" alt="简洁模式" title="简洁模式启用，您在访问他人博客时会使用简洁款皮肤展示">
+                        <img class="navbar-icon" src="//assets.cnblogs.com/icons/lite-mode-on.svg" alt="简洁模式" />
+                    </a>
+                    <div id="user_info" class="navbar-user-info dropdown">
+                        <a class="dropdown-button" href="https://home.cnblogs.com/">
+                            <img id="user_icon" class="navbar-avatar" src="//assets.cnblogs.com/icons/avatar-default.svg" alt="用户头像" />
+                        </a>
+                        <div class="dropdown-menu">
+                            <a id="navblog-myblog-text" href="https://www.cnblogs.com/my">我的博客</a>
+                            <a href="https://home.cnblogs.com/">我的园子</a>
+                            <a href="https://account.cnblogs.com/settings/account">账号设置</a>
+                            <a href="https://vip.cnblogs.com/my">会员中心</a>
+                            <a href="javascript:void(0)" id="navbar_lite_mode_toggle" title="简洁模式会使用简洁款皮肤显示所有博客">
+    简洁模式 <span id="navbar_lite_mode_spinner" class="hide">...</span>
+</a>
+
+                            <a href="javascript:void(0)" onclick="account.logout();">退出登录</a>
+                        </div>
+                    </div>
+                    <a class="navbar-anonymous" href="https://account.cnblogs.com/signup">注册</a>
+                    <a class="navbar-anonymous" href="javascript:void(0);" onclick="account.login()">登录</a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+
+    <div id="page_begin_html">
+        <div id="loading"><div class="loader-inner"></div></div>
+    </div>
+
+    <div id="home">
+<div id="header">
+	<div id="blogTitle">
+        <a id="lnkBlogLogo" href="https://www.cnblogs.com/tokamak9000/"><img id="blogLogo" src="/skins/custom/images/logo.gif" alt="返回主页" /></a>		
+		
+
+<h1><a id="Header1_HeaderTitle" class="headermaintitle HeaderMainTitle" href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>
+</h1>
+<h2></h2>
+
+
+
+
+		
+	</div>
+	<div id="navigator">
+		
+<ul id="navList">
+<li><a id="blog_nav_sitehome" class="menu" href="https://www.cnblogs.com/">
+博客园</a>
+</li>
+<li>
+<a id="blog_nav_myhome" class="menu" href="https://www.cnblogs.com/tokamak9000/">
+首页</a>
+</li>
+<li>
+
+<a id="blog_nav_newpost" class="menu" href="https://i.cnblogs.com/EditPosts.aspx?opt=1">
+新随笔</a>
+</li>
+<li>
+<a id="blog_nav_contact" class="menu" href="https://msg.cnblogs.com/send/tokamak9000">
+联系</a></li>
+<li>
+<a id="blog_nav_rss" class="menu" href="javascript:void(0)" data-rss="https://www.cnblogs.com/tokamak9000/rss/">
+订阅</a>
+<!--<partial name="./Shared/_XmlLink.cshtml" model="Model" /></li>--></li>
+<li>
+<a id="blog_nav_admin" class="menu" href="https://i.cnblogs.com/">
+管理</a>
+</li>
+</ul>
+
+
+		<div class="blogStats">
+			<div id="blog_stats_place_holder"><script>loadBlogStats();</script></div>
+		</div>
+	</div>
+</div>
+<div id="main">
+	<div id="mainContent">
+	<div class="forFlow">
+		<div id="post_detail">
+    
+    <div id="topics">
+        <div class="post">
+            <h1 class = "postTitle">
+                <a id="cb_post_title_url" class="postTitle2 vertical-middle" href="https://www.cnblogs.com/tokamak9000/p/23109770" title="发布于 2026-09-24 13:52">
+    
+
+    <span role="heading" aria-level="2">Grok bot 是怎样工作的</span>
+    
+
+</a>
+
+            </h1>
+            <div class="clear"></div>
+            <div class="postBody">
+                <div id="cnblogs_post_body" class="blogpost-body cnblogs-markdown">
+<h1 id="grok-bot-018-技术架构解析从单步循环到多代理协作">Grok Bot 0.18 技术架构解析：从单步循环到多代理协作</h1>
+<p>你说得对，但是《Grok Bot》是由 SpaceXAI 自主研发的一款全新桌面多智能体协作应用。应用发生在一个被称作「工作区」的虚拟世界，在这里，被用户选中的 Bot 将被授予「独立记忆」，导引大模型之力。你将扮演一位名为「打工人」的神秘角色，在自由的办公中邂逅性格各异、能力独特的 AI 同事们，和最多 6 位 Bot 一起组建群聊房间，在各自独立的云端虚拟电脑中击败复杂任务，找回失散的生产力——同时，逐步发掘「Grok Bot」的真相。2026 年 8 月，来自开源社区的神秘旅行者通过逆向工程解开了 0.18.0 版本的封印，将 Electron 主进程、Host 引擎与协调器的力量还原为 TypeScript 源码，并额外解锁了 Claude Code、Codex 与 OpenRouter 等全新元素反应。本次冒险所探索的，正是这片由 Cursor 推理服务支撑的多智能体大陆背后，鲜为人知的运行法则。</p>
+<p>近期公开的 <code>grok-bot-0.18-reconstructed</code> 仓库从 Grok Bot 0.18.0 的桌面安装包（提供 macOS arm64 的 DMG 与 Windows x64 安装程序）中还原了可读源码。仓库的说明文件指出，该安装包的上游 Bundle ID 为 <code>com.anysphere.sand</code>。</p>
+<p>作为一个支持多代理（Multi-Agent）运行的桌面客户端，Grok Bot 的核心设计问题在于：<strong>如何在本地进程中管理单个代理的执行循环，如何控制多个代理之间的并发与通信，以及如何在代码强校验与提示词引导之间划分边界。</strong> 本文将围绕这一主线，完整还原其底层工作机制。</p>
+<hr>
+<h2 id="一-客户端进程与单代理执行循环">一、 客户端进程与单代理执行循环</h2>
+<p>Grok Bot 的核心控制逻辑全部运行在本地电脑的客户端进程中，该进程在代码里被称为 <code>host</code>。系统的步骤循环、系统提示词组装、群编排、运行队列和工具执行均由本地 <code>host</code> 负责，服务端不执行本机代理的循环。</p>
+<h3 id="1-模型调用与网络边界">1. 模型调用与网络边界</h3>
+<p>在执行过程中，<code>host</code> 通过 HTTP 将每一步的模型请求发往推理服务。设置中的默认推理提供商（Inference Provider）是 <code>cursor</code>，此时 <code>host</code> 使用 <code>InferenceService</code> 客户端通信；若切换为 <code>codex</code>、<code>claude-code</code> 或 <code>openrouter</code>，则使用对应的 provider session。无论使用哪个提供商，推理服务只接收单步请求并返回单步输出，控制循环始终留在本地 <code>host</code> 中。</p>
+<p>本地 <code>host</code> 的网关默认绑定 <code>127.0.0.1</code>，不允许其他设备或手机客户端直接连入，也不在两台设备间建立直连。跨设备的工作请求必须先发往服务端，再由目标设备上的客户端主动拉取，或由服务端在远端工作机（Worker）上另起一次执行。</p>
+<h3 id="2-turn-与-step-的生命周期">2. Turn 与 Step 的生命周期</h3>
+<p><code>host</code> 将代理的执行过程划分为两个层级：</p>
+<ul>
+<li><strong>Step（步）</strong>：一次模型调用，加上这次调用所产生的工具执行。</li>
+<li><strong>Turn（轮）</strong>：一次外部输入进入 Step 循环、直到满足停止条件为止的完整执行过程。用户的私聊、群成员发言、同级代理消息唤醒，以及本机上的任务子代理，复用的都是这套 Step 循环。</li>
+</ul>
+<p>在 <code>sand</code> 的静态配置中，单次 Turn 的最大步数（<code>maxSteps</code>）为 5000（从 step 0 计到 4999）。当收到取消信号，或当前已执行到最后一步时，循环终止。在常规情况下，每个 Step 结束后，<code>host</code> 会检查两个条件：</p>
+<ol>
+<li>当前 Step 是否产生了工具调用（Tool Call）？</li>
+<li>队列里是否还有待并入本轮的用户消息？</li>
+</ol>
+<p>只有当<strong>既没有工具调用，也没有待并入的用户消息</strong>时，当前 Turn 才会停止。（代码中另有一个受 <code>enableAgentStoreConflictNotices</code> 特性开关控制的分支，开启后允许在满足停止条件时最多再额外执行 2 次，但当前静态配置中未包含该字段，因此该分支不生效。）</p>
+<h3 id="3-文本上屏机制sendmessage-与补偿重试">3. 文本上屏机制：<code>SendMessage</code> 与补偿重试</h3>
+<p>在 Grok Bot 中，模型直接生成的普通回复文本（Assistant Text）不会进入对话的已投递记录。虽然 <code>host</code> 仍会将流式文本块（<code>text-delta</code>）发往传输层，且大纲列表（Roster Outline）会将其记录为 <code>assistant-text</code>，但用户在对话界面里真正读到的正文，必须来自模型对 <strong><code>SendMessage</code></strong> 工具的调用参数。同理，给已有消息添加表情符号需要调用 <code>ReactToMessage</code> 工具，不经过 <code>SendMessage</code>。</p>
+<p>由于 <code>SendMessage</code> 本身是一次工具调用，模型调用 <code>SendMessage</code> 的那一个 Step 并不会停止当前 Turn。Turn 真正停止，是在后续某个既没有工具调用、也没有待并入消息的 Step。</p>
+<p>为了确保模型调用 <code>SendMessage</code> 向用户反馈结果，系统做了两层处理：</p>
+<p><strong>第一层：执行前后的提示词提醒</strong><br>
+如果当前执行的不是任务子代理（<code>isSubagentRunner</code> 为 <code>false</code>），且不允许保持沉默（<code>isSilenceAllowed</code> 不为 <code>true</code>），<code>host</code> 会在执行器上附加两段提醒文本，明确告知模型普通文本不会送达用户：</p>
+<ul>
+<li>第一段要求在调用其他工具前，先发一次 <code>SendMessage</code> 作单行确认。</li>
+<li>第二段要求在产生结果后，调用 <code>SendMessage</code> 发送结果。</li>
+</ul>
+<p><strong>第二层：未确认回复的后台重驱（Ack-Redrive）</strong><br>
+当系统接受了一条需要可见回复的用户消息后，<code>host</code> 会为该代理保存一条待确认记录（若该代理已有记录，则不新建，而是将 <code>coalescedCount</code> 加 1 并更新最后发送时间；新建时该计数为 1；若运行被中断，则记录 <code>lastInterruptAtMs</code>）。只有当对话历史（Transcript）成功写入 <code>send-message</code> 条目，且传入的确认令牌（<code>ackToken</code>）仍在该代理的令牌集合中匹配时，这条记录才会被清除。</p>
+<p>如果记录一直未被清除，且距离安排点已经空闲满 5000 毫秒，<code>host</code> 就会在非群聊、非远程房间的会话上，使用 <code>background</code> 队列启动一次隐藏的重新执行（<code>source</code> 为 <code>ack-redrive</code>，请求 <code>source</code> 为 <code>handoff-resume</code>，<code>hidden</code> 为 <code>true</code>，消息 ID 前缀为 <code>ack-redrive-</code> 加 UUID；若后台会话解析失败，则按 5000 毫秒间隔再次安排）。</p>
+<ul>
+<li>这次重驱的提示词会要求模型立刻调用 <code>SendMessage</code>。如果模型无法确定用户最后的要求，提示词要求它向用户说明可能漏收了最新消息并请用户重发；如果上下文中没有对应的工作记录，提示词禁止模型声称工作已经完成。</li>
+<li>这种重新执行最多尝试 3 次。当重试次数（<code>redriveAttempts</code>）达到或超过 3 次时，记录被标记为 <code>max_redrives</code> 并清除；若代理已被删除，则标记为 <code>agent_deleted</code> 并清除；对于群会话和远程房间会话，<code>host</code> 不启动重新执行，直接清除记录；若进程已释放、正在为升级做暂停准备（quiesce）或当前不可执行，函数直接返回。</li>
+</ul>
+<hr>
+<h2 id="二-上下文组装与运行保护">二、 上下文组装与运行保护</h2>
+<p>在单个 Turn 的模型调用与工具执行过程中，<code>host</code> 需要管理上下文窗口的容量、并发文件读写以及输出安全。</p>
+<h3 id="1-消息列表拼装与-kv-cache-复用">1. 消息列表拼装与 KV Cache 复用</h3>
+<p>每次 Turn 开始时，执行器会先清空消息列表，再严格按以下顺序重新写入：</p>
+<ol>
+<li><strong>System 消息</strong>：写入一条新的 <code>role: system</code> 消息，内容由系统提示词函数重新生成。</li>
+<li><strong>用户信息消息（按需）</strong>：如果本次需要重绘用户信息，则写入一条用户信息消息（<code>sand</code> 静态配置开启了请求上下文恢复后的重绘，以及摘要生成后的重绘）。</li>
+<li><strong>历史记录</strong>：写入已有的非 system 历史消息，以及之前被中断的工具执行结果。</li>
+<li><strong>本轮新消息</strong>：将当前 Turn 的新用户消息追加到列表末尾。正文带有包在 <code>&lt;timestamp&gt;</code> 标签里的当前时间（时区段本身只包含时区名）。如果 <code>isNotificationOnlyUserMessage</code> 判定为真，正文为时间戳前缀直接加上原文；若判定为假，则时间戳前缀后的原文会再包进 <code>&lt;user_query&gt;</code> 标签中。</li>
+</ol>
+<p>这种排列顺序是为了最大化利用推理服务的 <strong>KV Cache</strong>。按消息前缀匹配的 KV Cache 要求前缀字节完全一致。在群聊等场景中，不断变化的房间新消息被放在第 4 步追加的末尾用户消息里，不会改动第 1 步的 System 消息字节。只要记忆（Memory）、代理目录、用户信息重绘或摘要重绘没有触发前缀改变，System 消息及早期的历史前缀就可以直接复用缓存。</p>
+<h3 id="2-自动摘要阈值">2. 自动摘要阈值</h3>
+<p>模型的上下文上限（<code>maxTokens</code>）为 200,000 Token。<code>host</code> 采用双阈值控制摘要的生成与写回：</p>
+<ul>
+<li><strong>开始后台摘要阈值（180,000 Token）</strong>：取 <code>maxTokens - 10000</code> 与 <code>maxTokens * 0.9</code> 中的较小值。当已用 Token 达到 180,000 时，<code>host</code> 可以开始在后台生成摘要。（代码支持自摘要检查 <code>canUseSelfSummary</code> 返回 <code>true</code>，但构造静态配置时未传入 <code>selfSummaryConfig</code>，因此自摘要常量里的 0.9 比例不生效。）</li>
+<li><strong>写回消息列表阈值（190,000 Token）</strong>：写回操作要求已满足开始条件，且剩余 Token 小于等于 5000（已用 195,000）或剩余比例小于等于 0.05（已用 190,000）。因此当已用 Token 达到 190,000 时，<code>host</code> 会正式把摘要写回消息列表。此外，当对话中的图片数量大于或等于 85 张时，<code>host</code> 也会在 Turn 结束时写回摘要。</li>
+</ul>
+<p>写回的载体是一条 <code>role: user</code> 的消息，正文以 <code>[Previous conversation summary]:</code> 开头，尚未纳入摘要的尾部消息依然保留。配置中 <code>discardOnError</code> 为 <code>true</code>：后台生成摘要若发生错误，只要当前不是等待完成模式，就会直接丢弃这次摘要；如果是 <code>abort</code> 类错误，即便在等待完成模式下也会被丢弃。</p>
+<h3 id="3-输出截断重试与重复文本检测">3. 输出截断重试与重复文本检测</h3>
+<p>当模型单次输出超出 Token 上限时，系统会自动重试：第一次超限时追加一条 <code>user</code> 消息，要求模型将工作拆分成更小的部分，并从截断处继续（同一次重试中不再追加第二条相同提醒）。该重试循环最多执行 5 次，用尽后抛出 <code>StepRetriesExhaustedError</code>。</p>
+<p>此外，代码中还在 <code>text-delta</code> 发送给 UI 更新之前，实现了一套检测单条消息内部文本重复的机制，但该机制仅在特性开关 <code>nalLoopDetection</code> 为 <code>true</code> 时创建（当前代码树和静态配置中均未开启该开关，因此实际不执行；代码里另有一处将 <code>loopType</code> 设为 <code>assistantMessage</code> 以检测多条消息重复模式的 <code>AgentLoopError</code> 构造，在代码树中也从未被调用）。</p>
+<p>当 <code>nalLoopDetection</code> 开启时，其检测规则如下：</p>
+<table>
+<thead>
+<tr>
+<th>检测位置</th>
+<th>单行最少重复次数</th>
+<th>单行周期与次数乘积下限</th>
+<th>单行周期上限</th>
+<th>多行最少重复次数</th>
+<th>多行周期与次数乘积下限</th>
+<th>多行总字符下限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>代码块围栏外</strong></td>
+<td>3</td>
+<td>100</td>
+<td>256</td>
+<td>2</td>
+<td>3</td>
+<td>50</td>
+</tr>
+<tr>
+<td><strong>代码块围栏内</strong></td>
+<td>4</td>
+<td>200</td>
+<td>256</td>
+<td>3</td>
+<td>4</td>
+<td>100</td>
+</tr>
+</tbody>
+</table>
+<p>检测器比较单行周期时忽略空白字符，空行不进入多行队列；若一行内非空白字符中有 80% 及以上属于框线字符，则该行不参加单行或多行检测；单行达到 10,000 字符后忽略后续字符且不清空当前行；单次检查时限为 500 毫秒，超时则视为未重复并继续输出；抛出错误的路径未调用去除 <code>&lt;think&gt;</code> 段落的函数。一旦命中重复，会拦截该 <code>text-delta</code> 并抛出 <code>AgentLoopError</code>（错误码 <code>FailedPrecondition</code>，<code>isRetryable: false</code>）。同一次 Step 重试中，第一次命中会追加一条要求“不要向用户提及此提醒”的 <code>user</code> 消息并重试一次 Step；第二次仍命中则直接向外抛出错误并停止 Turn。</p>
+<h3 id="4-工具执行管控自动审批文件锁与-mcp-输出转存">4. 工具执行管控：自动审批、文件锁与 MCP 输出转存</h3>
+<p>当 Step 循环进入工具执行阶段时，除了上面提到的文本检测与消息确认，<code>host</code> 还会执行另外三项机制：</p>
+<p><strong>（1）自动审批分类器</strong><br>
+工具执行前是否需要先经过分类器评估，取决于工具所属的操作面（Surface，包括 <code>hostShell</code>、<code>boxShell</code>、<code>mcp</code>、<code>computer</code>、<code>cloudAgent</code>、<code>subagentLaunch</code> 以及在三组预设中均为关闭的 <code>automationWrite</code>）和当前模式（总开关关闭时全部为 <code>off</code>）：</p>
+<ul>
+<li><code>off</code> 模式：不调用分类器，直接执行。</li>
+<li><code>shadow</code> 模式：调用分类器，但不创建审批请求，继续执行原动作（其中 <code>computer</code>、<code>cloud agent</code>、<code>automation</code>、<code>browser</code>、<code>subagent</code> 五条路径的 shadow 分支在发起分类后即返回）。</li>
+<li><code>enforce</code> 模式：等待分类结果（分类器最多尝试 1 次）。以 <code>computer</code> 的 enforce 路径为例，结果为 <code>ALLOW</code> 时继续执行；结果为 <code>BLOCK</code> 时创建人工审批请求；若调用失败、结果非 <code>success</code> 或决策值既非 <code>BLOCK</code> 也非 <code>ALLOW</code>（此时函数返回 <code>reject</code>），则直接抛出错误（<code>AbortError</code> 会继续向外抛出）。</li>
+</ul>
+<p>每个代理最多同时保留 4 条未完成审批，第 5 条立即失败。审批记录的指纹（<code>fingerprint</code>）是对目标对象执行 <code>JSON.stringify</code> 后的 SHA-256 十六进制字符串。来源（<code>source</code>）为 <code>turn</code> 或 <code>handoff-resume</code> 的审批记录不设过期时间（<code>expiresAtMs</code>），其余来源的时限为 600,000 毫秒（10 分钟），到期后按拒绝模板结束。</p>
+<p>如果用户在审批期间发来新消息，<code>host</code> 会将 <code>userMessageEpoch</code> 加 1，并将所有未完成审批按 <code>user_redirect</code>（使用拒绝模板）结束。拒绝模板包含分类器给出的原因，并要求模型<strong>不要重试同一动作，也不要改用匿名公共文件托管、pastebin、一次性传输链接或同类方式</strong>。如果是因为 <code>host</code> 升级前的暂停（quiesce）结束审批，提示文本会写明用户并未拒绝，要求恢复后重新执行；如果是因为设置变更结束审批，则要求按新设置重试。在决议审批时（<code>resolveApproval</code>），如果记录的 <code>hostGeneration</code> 与当前控制器不一致、<code>userMessageEpoch</code> 不一致或记录已过期，函数均返回 <code>undefined</code>，且不会将该记录标为已决议。</p>
+<p><strong>（2）文件操作锁（FileOperationLockManager）</strong><br>
+同一个 Turn 内的所有文件操作共用一个仅服务于本轮的锁管理器。不同路径的普通文件锁可以同时持有，而排他锁（<code>exclusive</code>）要求当前没有任何文件锁。</p>
+<ul>
+<li><strong>直接授予条件</strong>：若申请普通文件锁，当排他锁未被持有、该路径未被持有、且等待队列中没有排他锁等待者时，直接授予（三条中任一不满足则进入等待队列）。若申请排他锁，当排他锁未被持有且当前文件锁数量为 0 时，直接授予（否则进入等待队列）。</li>
+<li><strong>队列处理规则</strong>：等待队列按进入顺序排列，<strong>处理时绝不跳过队首</strong>。如果队首是排他锁请求且当前无法授予，后面的所有文件锁继续等待；如果队首是普通文件锁，但该路径已被占用或排他锁已被持有，则本次调用也不会授予排在后面的其他路径（哪怕那些路径当前空闲）。只有当队首锁成功授予后，才会继续处理下一项，同一次处理中可以连续授予多个互不冲突的路径。若等待期间取消信号生效，则从队列中移除等待者；若此时锁已授予，则先释放锁再抛出 <code>ToolCallAbortedError</code>。</li>
+</ul>
+<p><strong>（3）MCP 大输出转存文件</strong><br>
+当 MCP 工具执行成功时（本地 Shell 输出不经过此替换，虽然代码里定义了同为 40,000 字节的 Shell 阈值常量，但无任何位置读取），<code>host</code> 会将所有尚未带有输出位置的文本按 UTF-8 字节数相加。</p>
+<ul>
+<li>若总字节数小于或等于 40,000，文本保持内联返回。</li>
+<li>若超过 40,000 字节（且环境变量 <code>SAND_DISABLE_LARGE_OUTPUT_SPILL</code> 不为 <code>1</code>），<code>host</code> 会将文本截取前 1,000,000 个字符，写入 <code>.sand/tools/&lt;UUID&gt;.txt</code> 文件中，并向模型返回 <code>OutputLocation</code>（包含相对路径、编码后字节数和按换行符分割的行数）。若文件写入报错，则退回保持原内联文本。</li>
+</ul>
+<hr>
+<h2 id="三-代理形态与数据隔离">三、 代理形态与数据隔离</h2>
+<p>在单代理循环的基础上，Grok Bot 构建了三种不同形态的代理，并对它们之间的数据可见性做了严格隔离。</p>
+<h3 id="1-三类代理的身份与生命周期">1. 三类代理的身份与生命周期</h3>
+<table>
+<thead>
+<tr>
+<th>代理类型</th>
+<th>创建方式</th>
+<th>会话与存储状态</th>
+<th>结果呈现位置与管理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>持久代理 (Persistent Agent)</strong></td>
+<td>用户在侧边栏创建，或由其他持久代理调用创建工具生成</td>
+<td>拥有独立的 Session、Transcript（聊天记录）、人设和记忆</td>
+<td>出现在侧边栏名册（界面文案称为 Bot）。在自身对话窗口或所在群聊中显示结果。支持固定、隐藏、复制和删除（调用 <code>deleteAgents</code> 并删除会话记录）</td>
+</tr>
+<tr>
+<td><strong>任务子代理 (Task Subagent)</strong></td>
+<td>父代理为处理具体工作调用 <code>Task</code> 工具创建</td>
+<td>拥有独立记录，默认不包含父代理的记忆和当前对话</td>
+<td><strong>不进入侧边栏名册</strong>，做完即结束。完成后由父代理接收结果，并由父代理写入自己的对话中</td>
+</tr>
+<tr>
+<td><strong>CloudAgent</strong></td>
+<td>本机代理调用 <code>BackgroundComposerService</code> 的启动接口创建</td>
+<td>运行在远端机器上，使用远端那一次执行自己的工作副本</td>
+<td><strong>不进入侧边栏名册</strong>，按次启动，无长期对话入口。本机代理通过启动、列出、查看、追问（followup）、暂停、归档和删除接口管理远端执行</td>
+</tr>
+</tbody>
+</table>
+<p>持久代理可以通过工具创建新的持久代理，或修改其他持久代理的名字与描述（未传入名字和描述则不修改），但创建工具不能删除代理，删除只能由用户在侧边栏手动选择 Delete 完成。</p>
+<p>多个持久代理可以组成<strong>群（Group/Room）</strong>。一个群最多包含 6 个持久代理，候选项来自已创建的独立 Bot。构造群时，成员列表里不能放入另一个群，否则构造函数直接抛出错误。</p>
+<h3 id="2-数据隔离与传递规则">2. 数据隔离与传递规则</h3>
+<p>各参与者默认读不到彼此的私有记录。如果发送方希望对方获取某段信息，必须通过工具调用或任务参数显式传递：</p>
+<ul>
+<li><strong>持久代理的私聊、记忆与人设</strong>：仅归该代理自己所有，不会自动进入其他代理的 Session。需要共享的内容必须由发送方写进 <code>SendToAgent</code> 消息或 <code>Task</code> 任务说明中。</li>
+<li><strong>房间记录</strong>：归房间所有，私聊内容不会进入房间历史。群成员在发言时，系统按最多 24 条的窗口将其读入该成员的输入中。</li>
+<li><strong>父子代理上下文</strong>：父代理的当前对话默认不包含在 <code>Task</code> 任务说明里（除非将 <code>resume</code> 参数去除首尾空白并转为小写后等于 <code>"self"</code>，此时本次 <code>Task</code> 按从父代理分叉处理，直接以父代理的历史作为新代理的起点）。同理，任务子代理结束后的记录只通过完成唤醒把结果文本传给父代理；后续若恢复（<code>resume</code>）一个已结束的子代理，期间产生的新上下文不会自动带上，需要重新写进提示词。</li>
+<li><strong>本机文件与分支</strong>：由 <code>target.type</code> 决定——<code>same_machine</code> 与父代理共用代码检出（Checkout）和分支，<code>new_cloud_vm</code> 则使用自己独立的远端 Clone。</li>
+</ul>
+<hr>
+<h2 id="四-通信通道与运行队列调度">四、 通信通道与运行队列调度</h2>
+<p>当多个代理通过私聊、群聊或父子派发进行交互时，所有交互可归纳为四条通信通道：</p>
+<table>
+<thead>
+<tr>
+<th>通信通道</th>
+<th>发送方</th>
+<th>接收方</th>
+<th>本次工具调用返回值</th>
+<th>接收方何时处理与看见结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>对用户</strong></td>
+<td>持久代理</td>
+<td>当前对话里的用户</td>
+<td>Tool 执行结果</td>
+<td>同一次 Turn 内，<code>SendMessage</code> 的文本直接写入当前对话</td>
+</tr>
+<tr>
+<td><strong>同级通道</strong></td>
+<td>持久代理</td>
+<td>另一个持久代理，或自己所属的群</td>
+<td>已送达回执（不含对方回复）</td>
+<td>之后单独唤醒对方跑一轮 Turn；若目标是群，则进入房间轮转</td>
+</tr>
+<tr>
+<td><strong>父子通道</strong></td>
+<td>父代理</td>
+<td>自己派出的任务子代理</td>
+<td>已派出、已转向、已停止，或当时的运行摘要</td>
+<td>在子代理自己的下一轮中处理；子代理完成后，<code>host</code> 再唤醒父代理</td>
+</tr>
+<tr>
+<td><strong>房间记录</strong></td>
+<td>房间里的成员</td>
+<td>房间历史</td>
+<td>Tool 执行结果</td>
+<td>只有通过空文本和 <code>(pass)</code> 过滤的 <code>SendMessage</code> 文本才会写入房间历史</td>
+</tr>
+</tbody>
+</table>
+<p>对用户、同级、父子、房间记录这四条通道，最终都会转化为某个代理的一次运行（Run）。<strong>同一个持久代理在同一时刻只能执行一条活跃的 Run</strong>；如果该代理当前已有活跃 Run，调度器直接返回，新任务留在队列里等待。</p>
+<p><code>host</code> 维护了三条优先级依次递减的运行队列：**<code>user</code> &gt; <code>agent</code> &gt; <code>background**</code>。</p>
+<ul>
+<li>用户的直接私聊使用 <code>user</code> 队列（<code>source: turn</code>）。</li>
+<li>用户发消息到群时，群的编排运行使用 <code>user</code> 队列（<code>source: group</code>）；由这次群激活触发的每个群成员发言运行，同样继承调用方传入的 <code>user</code> 队列，但标记为 <code>source: group-member</code>。</li>
+<li>另一名代理发来的 1:1 消息使用 <code>agent</code> 队列（<code>source: agent</code>）。</li>
+</ul>
+<p>调度器从队列取任务时，严格遵循以下优先级顺序：</p>
+<ol>
+<li>若 <code>user</code> 队列不为空，且其中存在 <strong><code>source</code> 不等于 <code>group-member**</code> 的任务（例如用户的直接私聊），调度器会优先取出第一条这样的任务——哪怕它排在 <code>group-member</code> 任务的后面。这意味着</strong>成员自己的私聊任务永远优先于他在群里的发言任务**。</li>
+<li>若 <code>user</code> 队列中的任务全部都是 <code>group-member</code>，则按顺序取出 <code>user</code> 队列的第一项。</li>
+<li>若 <code>user</code> 队列为空且 <code>agent</code> 队列不为空，取出 <code>agent</code> 队列的第一项。</li>
+<li>若 <code>user</code> 和 <code>agent</code> 队列均为空，取出 <code>background</code> 队列的第一项。</li>
+</ol>
+<hr>
+<h2 id="五-多代理协作的具体工作流">五、 多代理协作的具体工作流</h2>
+<h3 id="1-同级代理通信sendtoagent">1. 同级代理通信（<code>SendToAgent</code>）</h3>
+<p>持久代理调用 <code>SendToAgent</code> 向另一个持久代理发私信，或向自己所在的群发消息。调用会立即返回，返回值中不包含对方的回复；若对方需要回复，必须在被唤醒后再次调用 <code>SendToAgent</code>。</p>
+<p><code>SendToAgent</code> 的处理流程如下：</p>
+<ol>
+<li><strong>文本清理与长度截断</strong>：去掉文本首尾空白，并截断至最多 8000 个字符。若截断后长度为 0，则不发送。</li>
+<li><strong>目标合法性校验</strong>：若目标 ID 等于发送方自身 ID、目标代理已不存在、名册中找不到该 ID，或者目标 ID 是另一名用户 <code>host</code> 上的共享房间（此时拒绝文本会写明不能直接向该 ID 发消息），函数均直接拒绝。</li>
+<li><strong>发往群聊</strong>：若目标是群，函数将文本投递进房间，随后使用 <code>agent</code> 队列启动群编排。图片不会随群消息送达。<code>priority</code> 参数不会中断群成员（若调用方传入了 <code>priority</code>，返回文本会写明这次未中断群成员）。</li>
+<li><strong>发往单个代理</strong>：发送方的对话记录一条出站消息，接收方的待处理列表追加一条入站消息（图片仅在 1:1 路径上交付给接收方）。</li>
+<li><strong>加急抢占（<code>priority: true</code>）</strong>：在 1:1 消息中若将 <code>priority</code> 设为 <code>true</code>，该消息会直接插入接收方待处理列表的最前面。此时，如果接收方当前的活跃队列**不是 <code>user**</code>，<code>host</code> 会立刻中断接收方当前的 Run（中断原因字符串为 <code>superseded by a priority agent message</code>；若被中断的是该代理正在进行的群成员发言，<code>host</code> 会将该代理 ID 记入 <code>dmPreemptedGroupMemberIds</code>）。如果接收方当前正在执行 <code>user</code> 队列的任务，则用户任务继续运行，加急消息留在队列中等待。</li>
+</ol>
+<p>接收方被同级消息唤醒时，输入提示词以 <code>[agent]</code> 开头并标明来源代理的名字与 ID。这次运行的 <code>hidden</code> 设为 <code>true</code>，<code>isSilenceAllowed</code> 设为 <code>true</code>，且 <code>host</code> 不会附加那两段要求调用 <code>SendMessage</code> 的提醒。如果没有需要告知人类用户的新结果，接收方可以不调用 <code>SendMessage</code>；如需回复发送方，则调用 <code>SendToAgent</code>。</p>
+<p>值得注意的是，<code>host</code> 代码和调度器并不限制单次 Turn 中调用 <code>SendToAgent</code> 的次数，相关的限制完全写在系统提示词里：</p>
+<ul>
+<li>提示词将“就同一件事同时给多名同事代理发消息”以及“向群里发消息从而触发全员运行”这两种行为定义为 <strong>fan-out（扇出/群发）</strong>。</li>
+<li>提示词规定，只有当用户明确说出要联系的代理时，模型才能执行这种群发；其余情况下，必须先用一个问题组件写出准备联系的对象和内容，等用户给出肯定答复后再发送。</li>
+<li>提示词还要求，在转述用户的话（包括抱怨和批评）时，模型只转述可执行的内容，不得将用户的原话原样转发。</li>
+</ul>
+<h3 id="2-群聊房间编排与跨用户中继">2. 群聊房间编排与跨用户中继</h3>
+<p>当用户在群里发消息，或某成员调用 <code>SendToAgent</code> 向群投递文本时，会触发房间的一次<strong>激活（Activation）</strong>，即编排器的一次 Run。</p>
+<p><strong>（1）轮次、人数与终止条件</strong></p>
+<ul>
+<li><strong>Epoch 校验</strong>：每次激活拥有一个 <code>epoch</code> 编号。新的触发会使旧 <code>epoch</code> 失效。编排器在每个回合（Round）开始处和每个成员开始处都会比对 <code>epoch</code>，一旦与激活启动时的值不一致，本次激活立即返回。</li>
+<li><strong>配额限制</strong>：一次激活最多执行 <strong>3 个 Round</strong>。每个 Round 中，应答者按顺序各执行一次自己的成员 Turn，单次成员 Turn 最多向房间发送 <strong>2 条</strong>文本。当全体成员发出的文本合计达到 <strong>10 条</strong>，或者某个 Round 的发帖数为 <strong>0</strong> 时，本次激活立即结束，后续 Round 不再启动。</li>
+<li><strong>顺序旋转</strong>：每个 Round 开始时，<code>host</code> 先算出应答者名单，再按 <code>round % 应答者人数</code> 的偏移量旋转发言顺序（Round 0 从第一人开始；Round 1 从第二人开始，第一人移至末尾）。</li>
+<li><strong>应答者计算（@ 匹配）</strong>：从最后一条人类用户（<code>speaker.kind == user</code>）的消息算起，一直检查到历史末尾。<code>@</code> 后面的名字支持三种匹配写法：全名小写、去掉空白后的全名、全名的第一个词（匹配位置的前后字符均不能是字母或数字）。<code>@everyone</code> 和 <code>@all</code> 代表全体成员；若该范围内没有任何 mention，应答者也是全体成员。这套点名范围一直有效，直到下一条人类用户消息出现。</li>
+</ul>
+<p><strong>（2）成员发言与 <code>(pass)</code> 过滤</strong><br>
+被点到的成员各自运行自己的 Turn，其 <code>&lt;user_query&gt;</code> 中填入的是<strong>群 Turn 提示词</strong>（包含群标签、选出的最近最多 24 条房间消息，以及要求调用 <code>SendMessage</code> 或发送 <code>(pass)</code> 的指令）。</p>
+<ul>
+<li>本地群在选取房间消息时，先取该成员上次成功发帖之后的全部消息，再截取最后 24 条（若该成员尚未发过帖，则取整段历史的最后 24 条）；共享房间则是直接先取历史最后 24 条，格式化时再按 24 条截一次。</li>
+<li>成员若想让房间看到内容，必须调用 <code>SendMessage</code>。若文本为空，或去掉首尾空白后匹配 <code>(pass)</code>（不区分大小写，括号可有可无，允许结尾带一个句号），<code>host</code> 均不会将其投递进房间（流式预览在累积文本仍符合 <code>pass</code> 前缀时也不会打开条目，不再符合时才按 <code>send-message</code> 打开条目，最终进入历史前仍需通过空文本和 <code>pass</code> 过滤）。</li>
+<li>发送 <code>pass</code> 后，该成员在本回合不再执行第二次 Turn，直接轮到下一名应答者。如果某成员运行抛出错误，错误会被捕获，仅丢弃报错前尚未进入已发送列表的文本，不会导致整次群激活失败。</li>
+<li><strong>关于 <code>pass</code> 的历史累积细节</strong>：由于 <code>pass</code> 文本不进入房间记录，该成员“上次成功发帖的位置”保持不变。如果本回合有其他成员发了帖，下一回合仍会让刚才发 <code>pass</code> 的成员再跑一次 Turn，并再次向其追加一条包含从上次发帖位置至今（最多 24 条）房间消息的 <code>user</code> 消息。这些 <code>user</code> 消息会留在该代理自己的历史里并在下次请求时带上——这意味着在同一次激活的 3 个回合内，连续 <code>pass</code> 的成员最多会在自己的历史中累积 3 条包含这段房间历史的 <code>user</code> 消息。</li>
+</ul>
+<p><strong>（3）人类私聊打断与重试（Attempt 1~3）</strong><br>
+当群成员正在执行发言 Run 时，若收到人类用户的直接私聊，群成员 Run 会被立刻打断（原因字符串为 <code>superseded by a direct user message</code>），该成员 ID 被写入 <code>dmPreemptedGroupMemberIds</code>。<br>
+同一次群成员发言最多有 <strong>3 次尝试（Attempt 1 到 3）</strong>。第 1 次使用原提示词；如果被用户私聊打断，且传输层尚未收到文本型 <code>SendMessage</code>、表情符号写入未成功、房间 <code>epoch</code> 也未改变（且并非因为已成功发送 <code>pass</code> 而结束），则 <code>host</code> 会在私聊处理完后执行第 2、3 次尝试。第 2、3 次尝试会在提示词末尾追加一段说明，指出三件事：上次尝试被直接消息中断；房间还没看到该成员对提示词所列消息的回复；处理那条直接私聊时说过的话和做过的事留在私聊里。</p>
+<p><strong>（4）本地房间与共享房间的差异</strong><br>
+群成员的 System 消息基础文本来自专用的群成员提示词（不包含默认的长系统提示词），且由于系统提示词已被替换，<code>host</code> 不会追加“多任务委派”提示词，要求成员在自己的这一轮里直接完成工作。此外，<strong>群成员 Run 无法完成工具审批</strong>，调用 <code>requestApproval</code> 会直接返回失败，提示必须在与助手的直接私聊中执行该动作。<br>
+在隐私范围上，本地房间会在基础文本后追加 <code>spotlight</code>、<code>profile</code>、用户身份、时区、<code>memory</code>、<code>automation</code>、<code>workflow</code>、<code>channel</code>、代理目录、MCP 说明、<code>remote box</code> 和 <code>computer</code>；而<strong>共享房间</strong>仅保留基础文本、<code>spotlight</code> 和 <code>profile</code>，并额外追加一段安全护栏（Guardrail），写明：只有 <code>SendMessage</code> 的纯文本会进入房间，沙箱（box）命令和截图留在该成员自己的 box 里，私聊、记忆、文件、凭据和连接器（connector）数据绝不写进房间。</p>
+<p><strong>（5）远程成员与跨用户中继（Relay）</strong><br>
+在共享房间中，远程成员的 Step 循环在拥有该代理的目标用户 <code>host</code> 上执行。这项跨用户转发功能受特性开关 <code>sand_multiplayer</code> 控制（默认值为 <code>false</code>，即默认不启用）。当开启时：</p>
+<ul>
+<li>房间所在的 <code>host</code> 通过 <code>POST /sand/xuser/send</code> 将 <code>turn-request</code>（附带最多 24 条、每条最长 8000 字符的历史）发给后端。</li>
+<li>目标用户的 <code>host</code> 通过 <code>POST /sand/xuser/poll</code> 拉取事件，校验本机 <code>auth id</code>、房间 <code>host</code>、房间内的人类与代理成员以及 <code>turnNonce</code> 是否首次出现。</li>
+<li><strong>限流规则</strong>：在收到请求的目标 <code>host</code> 上，同一 <code>roomId</code>、同一 <code>hostAuthId</code>、同一 <code>agentId</code> 在 600,000 毫秒（10 分钟）内已开始的次数达到 <strong>30 次</strong>时，请求会被直接确认（计入下次 poll 的 <code>ackIds</code>）但不再执行成员 Turn。若发送方在 600,000 毫秒内未收到 <code>turn-result</code>（回传消息最多保留前 2 条），则在接下来的 600,000 毫秒内不再请求该远程成员。</li>
+<li><strong>轮询与 SSE 通知</strong>：轮询定时器间隔为 4000 毫秒。通知总线开关 <code>sand_notify_bus</code> 默认为 <code>false</code>（不启动 <code>/sand/notify</code> 的 SSE 连接），因此默认每 4000 毫秒拉取一次。若 SSE 已连接（仅解析 <code>automation-fires</code>、<code>listener-events</code>、<code>xuser-events</code> 三个主题，收到 <code>xuser-events</code> 时触发拉取），则仅在以下任一条件成立时才允许调用 poll：存在未确认的 <code>ack id</code>；收到 notify 后距上次 poll 至少 4000 毫秒；或者安全轮询（<code>sand_notify_safety_poll</code>，默认值为 <code>true</code>，在读取到开关值前也先取 <code>true</code>）开启且距上次 poll 至少 120,000 毫秒（2 分钟）。</li>
+</ul>
+<h3 id="3-任务子代理task与执行环境targettype">3. 任务子代理（<code>Task</code>）与执行环境（<code>target.type</code>）</h3>
+<p>提示词要求父代理将自己的 Turn 保持得很短（仅负责回复用户、更新待办列表和派发任务），将多步复杂工作交给任务子代理（不过 <code>host</code> 代码本身并不会按 Turn 的持续时间拒绝父代理自己执行工具）。</p>
+<p><strong>（1）派发与控制流程</strong></p>
+<ol>
+<li><strong>发起调用</strong>：父代理调用 <code>Task</code>，传入任务类型、自包含的任务说明（需写清目标、约束、上下文和完成标准），以及可选的模型和 <code>target.type</code>。</li>
+<li><strong>后台运行</strong>：子代理在后台运行，父代理立即拿到“已在后台运行”的状态和子代理 ID。提示词要求父代理随后结束当前轮次，且不要在对用户的文本里描述派发过程。</li>
+<li><strong>完成唤醒</strong>：子代理没有 <code>SendMessage</code> 工具，<code>host</code> 也不会在其执行器上附加 <code>SendMessage</code> 提醒。当子代理正常结束或出错时，<code>host</code> 会唤醒父代理并将子代理结果作为输入，再由父代理调用 <code>SendMessage</code> 告知用户。</li>
+</ol>
+<p>提示词要求同一条工作流只保留一个正在运行的子代理，并要求父代理维护一份待办列表（请求到达时记下、开始时标为进行中、通过 <code>SendMessage</code> 交付结果后标为完成、用户取消时标为取消，支持多条同时进行中，每次唤醒先核对列表；但这些状态迁移同样没有代码层的拒绝逻辑）。针对子代理的状态管理，系统区分了四种操作：</p>
+<table>
+<thead>
+<tr>
+<th>操作名称</th>
+<th>触发条件</th>
+<th>对子代理的影响</th>
+<th>对父代理的返回值与后续影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>查看</strong></td>
+<td>给出子代理 ID，或不给 ID 以列出所有运行中的子代理</td>
+<td>不改变其执行状态</td>
+<td>返回已运行时长、工具调用次数、最近动作和记录路径</td>
+</tr>
+<tr>
+<td><strong>转向 (<code>MessageSubagent</code>)</strong></td>
+<td>目标仍在运行且未被停止</td>
+<td>打断当前 Step，保留已有上下文，用新指示继续运行</td>
+<td>立即返回“已送达”；子代理完成时仍会唤醒父代理</td>
+</tr>
+<tr>
+<td><strong>停止</strong></td>
+<td>目标仍在运行</td>
+<td>终止运行</td>
+<td>返回停止确认，并<strong>解除完成唤醒</strong>（不再因完成而唤醒父代理）</td>
+</tr>
+<tr>
+<td><strong>完成后恢复 (<code>resume</code>)</strong></td>
+<td>目标已经结束</td>
+<td>沿原记录继续（沿用原模型 ID）</td>
+<td>作为一次新的派发处理</td>
+</tr>
+</tbody>
+</table>
+<p><em>(注：如果在客户端子代理路径上对一个<strong>仍在运行</strong>的子代理发送 <code>resume</code>，调用会失败；只有同时将 <code>interrupt</code> 设为 <code>true</code> 且当前配置允许打断时，才会转为打断当前运行并送入新提示。此外，恢复执行必须沿用子代理原来的模型，若当前策略要求的模型 ID 与原模型不一致，或原模型已被禁用/不可用，恢复操作会直接抛出参数错误。)</em></p>
+<p><strong>（2）四种 <code>target.type</code> 与 CloudAgent 的区别</strong><br>
+<code>Task</code> 参数中的 <code>target.type</code> 仅决定工作区和并发方式，不改变派发、转向、停止和唤醒逻辑（省略时默认按 <code>same_machine</code> 处理）：</p>
+<table>
+<thead>
+<tr>
+<th><code>target.type</code></th>
+<th>执行位置</th>
+<th>工作区与分支策略</th>
+<th>客户端直接执行路径支持情况</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>same_machine</code></strong></td>
+<td>当前本机</td>
+<td>与父代理共用当前代码检出（Checkout）和当前分支</td>
+<td>支持（环境标记为本地）</td>
+</tr>
+<tr>
+<td><strong><code>new_cloud_vm</code></strong></td>
+<td>一台新的云虚拟机</td>
+<td>使用独立的远端 Clone 和生成分支（<code>base_branch</code> 使用远端分支，不含本地未提交或未推送的改动）</td>
+<td>支持（环境标记为 <code>CLOUD</code>，返回的 ID 按 <code>background composer id</code> 保存，不进入本机持久代理队列）</td>
+</tr>
+<tr>
+<td><strong><code>self_hosted_worker</code></strong></td>
+<td>调用者名下已注册的指定机器（由 <code>worker_id</code> 指定，无持久代理 Session 和群身份）</td>
+<td>使用该机器上已有的 Checkout 和分支（不能另给 <code>base_branch</code>）。根据列出工具返回的 <code>sharedAssignmentAllowed</code> 决定是支持并发共享还是等待空闲</td>
+<td><strong>不支持</strong>（本机直接执行的 <code>Task</code> 遇到此类型会抛出参数错误，提示需要服务端的 first-class subagent execution）</td>
+</tr>
+<tr>
+<td><strong><code>self_hosted_pool</code></strong></td>
+<td>池中一台空闲 Worker（可选 <code>pool</code> 和 <code>labels</code>）</td>
+<td>Worker 被独占领取，若无空闲 Worker 则等待</td>
+<td><strong>不支持</strong>（同上，抛出参数错误）</td>
+</tr>
+</tbody>
+</table>
+<p>需要区分的是，前文提到的 <strong>CloudAgent</strong> 走的是另一套独立于本机 <code>Task</code> 队列的路径：它通过 <code>BackgroundComposerService</code> 启动、查询和暂停。当 CloudAgent 的环境 <code>type</code> 设为 <code>machine</code> 时，启动请求指向一台具名的私有 Worker；此时如果同时传入了 <code>startingRef</code> 参数，启动会直接失败并报错，因为具名私有 Worker 只能使用自己已有的代码检出，不能从指定的 Git 引用（ref）开始。</p>
+<hr>
+<h2 id="六-代码强制约束与提示词约束的边界">六、 代码强制约束与提示词约束的边界</h2>
+<p>梳理 Grok Bot 0.18 的整套实现可以发现，系统的行为规范被明确划分在两个不同的层面上：一部分由底层传输层与编排器代码强制执行，另一部分则完全依赖系统提示词对模型的引导，底层代码不作拦截。</p>
+<p><strong>1. 由传输层与编排器代码强制保证的行为：</strong></p>
+<ul>
+<li>同一个持久代理在同一时刻最多只有一条活跃的 Run；用户 <code>user</code> 队列上正在执行的 Run 不会被同级代理的 <code>priority</code> 消息打断；群目标上的 <code>priority</code> 不会打断群成员。</li>
+<li><code>SendToAgent</code> 的返回值里不包含对方的回复。</li>
+<li>群不能把另一个群当作成员；发往群的消息不送达图片；群成员 Run 中调用工具审批（<code>requestApproval</code>）直接返回失败。</li>
+<li>群聊激活带有 <code>epoch</code> 校验，单次激活最多 3 个回合、合计最多 10 条可见发言，单回合发言数为 0 时激活立即结束；空文本和 <code>(pass)</code> 不会进入房间历史记录。</li>
+<li>停止正在运行的任务子代理会取消其完成唤醒；对仍在运行的子代理调用 <code>resume</code> 且未带 <code>interrupt</code> 时直接失败；本机直接执行的 <code>Task</code> 路径拒绝 <code>self_hosted_worker</code> 和 <code>self_hosted_pool</code>。</li>
+</ul>
+<p><strong>2. 仅写在提示词中、无代码拒绝逻辑的规范：</strong></p>
+<ul>
+<li>同一条工作流只保留一个正在运行的子代理（Executor）。</li>
+<li>父代理保持自己的 Turn 简短，且不要在对用户的回复文本中描述派发子任务的过程。</li>
+<li>未经用户明确指定或确认，不擅自向多个代理或群聊发起群发（fan-out）；转述用户的话时只转述可执行内容，不原样转发抱怨与批评。</li>
+<li>群聊房间内不走多任务委派，成员在当前轮次自己执行工作。</li>
+<li>父代理按请求到达、开始执行、交付结果和取消的顺序维护待办列表状态。</li>
+</ul>
+<p>对于第二类规范，如果模型在实际推理中没有遵守提示词，本地 <code>host</code> 的传输层与调度器不会抛出错误或拒绝请求，依然会照常执行消息发送或任务派发。这种将“系统并发安全与状态一致性”交由代码严格校验、将“协作策略与交互体验”交由提示词控制的划分，构成了 Grok Bot 0.18 的核心工程特征。</p>
+
+
+</div>
+<div class="clear"></div>
+<div id="blog_post_info_block" role="contentinfo" class="post-meta-container">
+    <div id="blog_post_info"></div>
+    <div class="clear"></div>
+    <div id="post_next_prev"></div>
+</div>
+            </div>
+            <div class="postDesc">posted @ 
+<span id="post-date" data-last-update-days="24.09722222222222" data-date-updated="2026-10-18 16:12">2026-09-24 13:52</span>&nbsp;
+<a href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>&nbsp;
+阅读(<span id="post_view_count">93</span>)&nbsp;
+评论(<span id="post_comment_count">0</span>)&nbsp;
+&nbsp;
+<a href="javascript:void(0)" onclick="AddToWz(23109770);return false;">收藏</a>&nbsp;
+<a href="https://report.cnblogs.com?targetLink=https%3A%2F%2Fwww.cnblogs.com%2Ftokamak9000%2Fp%2F23109770&targetId=23109770&targetType=0" target="_blank">举报</a>
+</div>
+        </div>
+	    
+	    
+    </div><!--end: topics 文章、评论容器-->
+</div>
+<script>
+    var cb_entryId = 23109770, cb_entryCreatedDate = '2026-09-24 13:52', cb_postType = 1, cb_postTitle = 'Grok bot 是怎样工作的';
+    var allowComments = true, cb_blogId = 861162, cb_blogApp = 'tokamak9000', cb_blogUserGuid = 'a9af3242-c6d8-49e7-5ccf-08de4221c19a';
+    mermaidRender.render()
+    markdown_highlight()
+    zoomManager.apply("#cnblogs_post_body img:not(.code_img_closed):not(.code_img_opened)");    
+</script>
+<a id="!comments"></a>
+<div id="blog-comments-placeholder"></div>
+<div id="comment_form" class="commentform">
+    <a name="commentform"></a>
+    <div id="divCommentShow"></div>
+    <div id="comment_nav">
+        <div class="comment-nav-right">
+            <span id="span_refresh_tips"></span><a href="#" onclick="return RefreshPage();">刷新页面</a><a href="#top">返回顶部</a>
+        </div>
+    </div>
+    <div id="comment_form_container"></div>
+    <div class="ad_text_commentbox" id="ad_text_under_commentbox"></div>
+        <div id="cnblogs_ch"></div>
+    <div id="opt_under_post"></div>
+    <div id="under_post_card1"></div>
+    <div id="related_posts_card"></div>
+    <div id="under_post_card2"></div>
+    <div id="HistoryToday" class="under-post-card below-post-card"></div>
+    <script type="text/javascript">
+        var commentManager = new blogCommentManager();
+        commentManager.renderComments(0);
+        fixPostBody();
+        window.footnoteTipManager.generateFootnoteTips();
+
+            window.tocManager.displayDisableTocTips = false;
+            window.tocManager.generateToc();
+            
+            setTimeout(function() { countViews(cb_blogId, cb_entryId); }, 50);
+            
+            deliverT2();
+            deliverC1C2();
+            loadNewsAndKb();
+            
+            LoadPostCategoriesTags(cb_blogId, cb_entryId);
+            
+            LoadPostInfoBlock(cb_blogId, cb_entryId, cb_blogApp, cb_blogUserGuid);
+            GetPrevNextPost(cb_entryId, cb_blogId, cb_entryCreatedDate, cb_postType);
+            loadOptUnderPost();
+            GetHistoryToday(cb_blogId, cb_blogApp, cb_entryCreatedDate);
+                </script>
+</div>
+
+	</div>
+	</div>
+	<div id="sideBar">
+		<div id="sideBarMain">
+			<div id="sidebar_news" class="newsItem">
+    <h3 class="catListTitle">公告</h3>
+<div id="blog-news" class="sidebar-news">
+    <div id="sidebar_news_container">
+    </div>
+</div>
+<script>loadBlogNews();</script>
+
+
+</div>
+			<div id="blog-calendar" style="display:none"></div><script>loadBlogDefaultCalendar();</script>			
+			<div id="leftcontentcontainer">
+				<div id="blog-sidecolumn"></div>
+					<script>loadBlogSideColumn()</script>
+			</div>			
+		</div>
+	</div>
+	<div class="clear"></div>
+	</div>
+	<div class="clear"></div>
+	<div id="footer">
+		<a href="https://www.cnblogs.com/" id="footer_site_link" class="footer-brand">博客园</a>
+<span class="footer-copyright"> &nbsp;&copy;&nbsp; 2004-2026</span>
+<br /><span class="footer-icp">
+    <a target="_blank" href="http://www.beian.gov.cn/portal/registerSystemInfo?recordcode=33010602011771"><img src="//assets.cnblogs.com/images/ghs.png" />浙公网安备 33010602011771号</a>
+    <a href="https://beian.miit.gov.cn" target="_blank">浙ICP备2021040463号-3</a>
+</span>
+
+
+
+	</div>
+</div>
+
+
+
+    <div id="page_end_html">
+        <script src="https://cdn.cnblogs.com/awescnb/index.js"></script>
+<script>
+  const opts = {
+  }
+  $.awesCnb(opts)
+</script>
+    </div>
+
+    <input type="hidden" id="antiforgery_token" value="CfDJ8Pn9bUKjiU5Il6bOWcQWpk2-2DVPu2TYSmjHc73sPgu50rJeUYZFCGfnGoVWj-zmRBP4yYToNju3MFpojSYnxF4a-Iqwzk0uRPu4PUjmUAwUeQGTt-X2yZqZVO55PrmBmx8DqQzXIP3d-L7jcbFqE_A" />
+    <script defer src="https://hm.baidu.com/hm.js?866c9be12d4a814454792b1fd0fed295"></script>
+<script defer src="https://lf1-cdn-tos.bytegoofy.com/goofy/ttzz/push.js?32d945448dd797af605da9156763de3dc11c9886368d0f917d6388e4fcf5542030632485602430134f60bc55ca391050b680e2741bf7233a8f1da9902314a3fa" id="ttzz"></script>
+</body>
+</html>

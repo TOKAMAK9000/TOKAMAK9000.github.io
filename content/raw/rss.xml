@@ -1,0 +1,123 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title type="text">博客园 - tokamak9000</title>
+  <id>uuid:0359f2aa-77a6-48e3-ab96-eccae1dbeeec;id=178757</id>
+  <updated>2026-12-01T12:03:20Z</updated>
+  <author>
+    <name>tokamak9000</name>
+    <uri>https://www.cnblogs.com/tokamak9000/</uri>
+  </author>
+  <generator>feed.cnblogs.com</generator>
+  <entry>
+    <id>https://www.cnblogs.com/tokamak9000/p/23840559</id>
+    <title type="text">PAC：程序化的 Agent 编排 - tokamak9000</title>
+    <summary type="text">PAC（Programmatic Agent Calling）是一种编排 Agent 的通用设计：把任务的主流程写成一段脚本，脚本里每一处需要读文档、做判断的地方，直接调用一个 Agent。运行时在底下记录每一次调用；万一进程中途挂了，从头重放一遍脚本，已经完成的调用直接取记录跳过，没做完的接着跑。</summary>
+    <published>2026-12-01T08:35:00Z</published>
+    <updated>2026-12-01T08:35:00Z</updated>
+    <author>
+      <name>tokamak9000</name>
+      <uri>https://www.cnblogs.com/tokamak9000/</uri>
+    </author>
+    <link rel="alternate" href="https://www.cnblogs.com/tokamak9000/p/23840559" />
+    <link rel="alternate" type="text/html" href="https://www.cnblogs.com/tokamak9000/p/23840559" />
+    <content type="html">【摘要】PAC（Programmatic Agent Calling）是一种编排 Agent 的通用设计：把任务的主流程写成一段脚本，脚本里每一处需要读文档、做判断的地方，直接调用一个 Agent。运行时在底下记录每一次调用；万一进程中途挂了，从头重放一遍脚本，已经完成的调用直接取记录跳过，没做完的接着跑。 &lt;a href="https://www.cnblogs.com/tokamak9000/p/23840559" target="_blank"&gt;阅读全文&lt;/a&gt;</content>
+  </entry>
+  <entry>
+    <id>https://www.cnblogs.com/tokamak9000/p/23723926</id>
+    <title type="text">富有扩展性的 agent harness 设计指南 - tokamak9000</title>
+    <summary type="text">本文章已经基本脱敏。数据库字段、代码细节均使用了虚假的例子，或未在文中提及。 Copiloted by AI. 引言 我们的企业知识库上运行着几种 agent： 问答助手：知识库问答。用法和 ChatGPT 网页版一样，用户可以随时开新对话。 个人助理：每个用户一个，只有一条会话，用户不会&amp;quot;新建对话</summary>
+    <published>2026-11-19T15:28:00Z</published>
+    <updated>2026-11-19T15:28:00Z</updated>
+    <author>
+      <name>tokamak9000</name>
+      <uri>https://www.cnblogs.com/tokamak9000/</uri>
+    </author>
+    <link rel="alternate" href="https://www.cnblogs.com/tokamak9000/p/23723926" />
+    <link rel="alternate" type="text/html" href="https://www.cnblogs.com/tokamak9000/p/23723926" />
+    <content type="html">【摘要】本文章已经基本脱敏。数据库字段、代码细节均使用了虚假的例子，或未在文中提及。 Copiloted by AI. 引言 我们的企业知识库上运行着几种 agent： 问答助手：知识库问答。用法和 ChatGPT 网页版一样，用户可以随时开新对话。 个人助理：每个用户一个，只有一条会话，用户不会&amp;quot;新建对话 &lt;a href="https://www.cnblogs.com/tokamak9000/p/23723926" target="_blank"&gt;阅读全文&lt;/a&gt;</content>
+  </entry>
+  <entry>
+    <id>https://www.cnblogs.com/tokamak9000/p/23317819</id>
+    <title type="text">四个 Agent Harness 深度对比：pi、DeepSeek Harness、Grok Build、Codex - tokamak9000</title>
+    <summary type="text">copiloted by Claude 本文写给有经验的 harness 开发者。正文按主题横向比较四个项目，最后单独列出&amp;quot;最值得借鉴&amp;quot;的做法和&amp;quot;可能你没想到的问题&amp;quot;。 所有结论都来自对源码、源码注释和仓库内 README 的阅读。凡是标注&amp;quot;推断&amp;quot;或&amp;quot;未核实&amp;quot;的地方，表示我没有在代码里逐行确认。 整</summary>
+    <published>2026-10-15T09:08:00Z</published>
+    <updated>2026-10-15T09:08:00Z</updated>
+    <author>
+      <name>tokamak9000</name>
+      <uri>https://www.cnblogs.com/tokamak9000/</uri>
+    </author>
+    <link rel="alternate" href="https://www.cnblogs.com/tokamak9000/p/23317819" />
+    <link rel="alternate" type="text/html" href="https://www.cnblogs.com/tokamak9000/p/23317819" />
+    <content type="html">【摘要】copiloted by Claude 本文写给有经验的 harness 开发者。正文按主题横向比较四个项目，最后单独列出&amp;quot;最值得借鉴&amp;quot;的做法和&amp;quot;可能你没想到的问题&amp;quot;。 所有结论都来自对源码、源码注释和仓库内 README 的阅读。凡是标注&amp;quot;推断&amp;quot;或&amp;quot;未核实&amp;quot;的地方，表示我没有在代码里逐行确认。 整 &lt;a href="https://www.cnblogs.com/tokamak9000/p/23317819" target="_blank"&gt;阅读全文&lt;/a&gt;</content>
+  </entry>
+  <entry>
+    <id>https://www.cnblogs.com/tokamak9000/p/23109770</id>
+    <title type="text">Grok bot 是怎样工作的 - tokamak9000</title>
+    <summary type="text">Grok Bot 0.18 技术架构解析：从单步循环到多代理协作 你说得对，但是《Grok Bot》是由 SpaceXAI 自主研发的一款全新桌面多智能体协作应用。应用发生在一个被称作「工作区」的虚拟世界，在这里，被用户选中的 Bot 将被授予「独立记忆」，导引大模型之力。你将扮演一位名为「打工人」</summary>
+    <published>2026-09-24T05:52:00Z</published>
+    <updated>2026-09-24T05:52:00Z</updated>
+    <author>
+      <name>tokamak9000</name>
+      <uri>https://www.cnblogs.com/tokamak9000/</uri>
+    </author>
+    <link rel="alternate" href="https://www.cnblogs.com/tokamak9000/p/23109770" />
+    <link rel="alternate" type="text/html" href="https://www.cnblogs.com/tokamak9000/p/23109770" />
+    <content type="html">【摘要】Grok Bot 0.18 技术架构解析：从单步循环到多代理协作 你说得对，但是《Grok Bot》是由 SpaceXAI 自主研发的一款全新桌面多智能体协作应用。应用发生在一个被称作「工作区」的虚拟世界，在这里，被用户选中的 Bot 将被授予「独立记忆」，导引大模型之力。你将扮演一位名为「打工人」 &lt;a href="https://www.cnblogs.com/tokamak9000/p/23109770" target="_blank"&gt;阅读全文&lt;/a&gt;</content>
+  </entry>
+  <entry>
+    <id>https://www.cnblogs.com/tokamak9000/p/22685061</id>
+    <title type="text">Grok Build 是如何工作的（四）：工具表的决定和 sub agents 调度 - tokamak9000</title>
+    <summary type="text">Grok Build 是如何工作的（四）：工具表与子 session 上一章说明了 compact 和四类减负。第二章说明过：每次模型调用都会在请求的 tools 字段里放一份客户端 tool 定义，这份定义不写入历史正文。 本章写三部分： 工具清单的确定方式，以及组装顺序。 终端命令的等待时间，以</summary>
+    <published>2026-08-25T13:54:00Z</published>
+    <updated>2026-08-25T13:54:00Z</updated>
+    <author>
+      <name>tokamak9000</name>
+      <uri>https://www.cnblogs.com/tokamak9000/</uri>
+    </author>
+    <link rel="alternate" href="https://www.cnblogs.com/tokamak9000/p/22685061" />
+    <link rel="alternate" type="text/html" href="https://www.cnblogs.com/tokamak9000/p/22685061" />
+    <content type="html">【摘要】Grok Build 是如何工作的（四）：工具表与子 session 上一章说明了 compact 和四类减负。第二章说明过：每次模型调用都会在请求的 tools 字段里放一份客户端 tool 定义，这份定义不写入历史正文。 本章写三部分： 工具清单的确定方式，以及组装顺序。 终端命令的等待时间，以 &lt;a href="https://www.cnblogs.com/tokamak9000/p/22685061" target="_blank"&gt;阅读全文&lt;/a&gt;</content>
+  </entry>
+  <entry>
+    <id>https://www.cnblogs.com/tokamak9000/p/22259281</id>
+    <title type="text">Grok Build 是如何工作的（三）：compact 与会话减负 - tokamak9000</title>
+    <summary type="text">阅读顺序：四份历史数据 → 四类减负机制 → 摘要 compact 的 two-pass → compaction mode → 时间线与速查。 术语： 词 含义 soft-trim 超长 tool 正文保留文首 + 分隔标记 + 文尾，中间删除 hard-clear tool 正文整段换成固定占位</summary>
+    <published>2026-08-05T14:59:00Z</published>
+    <updated>2026-08-05T14:59:00Z</updated>
+    <author>
+      <name>tokamak9000</name>
+      <uri>https://www.cnblogs.com/tokamak9000/</uri>
+    </author>
+    <link rel="alternate" href="https://www.cnblogs.com/tokamak9000/p/22259281" />
+    <link rel="alternate" type="text/html" href="https://www.cnblogs.com/tokamak9000/p/22259281" />
+    <content type="html">【摘要】阅读顺序：四份历史数据 → 四类减负机制 → 摘要 compact 的 two-pass → compaction mode → 时间线与速查。 术语： 词 含义 soft-trim 超长 tool 正文保留文首 + 分隔标记 + 文尾，中间删除 hard-clear tool 正文整段换成固定占位 &lt;a href="https://www.cnblogs.com/tokamak9000/p/22259281" target="_blank"&gt;阅读全文&lt;/a&gt;</content>
+  </entry>
+  <entry>
+    <id>https://www.cnblogs.com/tokamak9000/p/22259230</id>
+    <title type="text">Grok Build 是如何工作的（二）：模型调用 - tokamak9000</title>
+    <summary type="text">上一章说明了三层循环。本章说明 L3 内的一次模型调用：请求如何组装、如何发 HTTP 并处理流式响应、结果如何写回、默认使用哪一类 API，以及 Session 与模型调用层的边界。 Copiloted by Grok Build. 一次模型调用的流程 1. 确定本轮请求附带内容 Turn 在调用</summary>
+    <published>2026-08-05T14:57:00Z</published>
+    <updated>2026-08-05T14:57:00Z</updated>
+    <author>
+      <name>tokamak9000</name>
+      <uri>https://www.cnblogs.com/tokamak9000/</uri>
+    </author>
+    <link rel="alternate" href="https://www.cnblogs.com/tokamak9000/p/22259230" />
+    <link rel="alternate" type="text/html" href="https://www.cnblogs.com/tokamak9000/p/22259230" />
+    <content type="html">【摘要】上一章说明了三层循环。本章说明 L3 内的一次模型调用：请求如何组装、如何发 HTTP 并处理流式响应、结果如何写回、默认使用哪一类 API，以及 Session 与模型调用层的边界。 Copiloted by Grok Build. 一次模型调用的流程 1. 确定本轮请求附带内容 Turn 在调用 &lt;a href="https://www.cnblogs.com/tokamak9000/p/22259230" target="_blank"&gt;阅读全文&lt;/a&gt;</content>
+  </entry>
+  <entry>
+    <id>https://www.cnblogs.com/tokamak9000/p/22259180</id>
+    <title type="text">Grok Build 是如何工作的（一）：三层循环 - tokamak9000</title>
+    <summary type="text">这是一个系列博客，剖析 Grok Build 是如何工作的。 Copiloted by Grok Build. 关于 Grok Build Grok Build 可能是现在最值得学习的“大而全”开源 Harness（这里说的大而全主要是和 Pi 对立，Pi 不是一个完全开箱即用的 Harness，它</summary>
+    <published>2026-08-05T14:55:00Z</published>
+    <updated>2026-08-05T14:55:00Z</updated>
+    <author>
+      <name>tokamak9000</name>
+      <uri>https://www.cnblogs.com/tokamak9000/</uri>
+    </author>
+    <link rel="alternate" href="https://www.cnblogs.com/tokamak9000/p/22259180" />
+    <link rel="alternate" type="text/html" href="https://www.cnblogs.com/tokamak9000/p/22259180" />
+    <content type="html">【摘要】这是一个系列博客，剖析 Grok Build 是如何工作的。 Copiloted by Grok Build. 关于 Grok Build Grok Build 可能是现在最值得学习的“大而全”开源 Harness（这里说的大而全主要是和 Pi 对立，Pi 不是一个完全开箱即用的 Harness，它 &lt;a href="https://www.cnblogs.com/tokamak9000/p/22259180" target="_blank"&gt;阅读全文&lt;/a&gt;</content>
+  </entry>
+</feed>

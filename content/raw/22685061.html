@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />            
+    <meta http-equiv="Cache-Control" content="no-transform" />
+    <meta http-equiv="Cache-Control" content="no-siteapp" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="referrer" content="origin-when-cross-origin" />
+    <title>Grok Build 是如何工作的（四）：工具表的决定和 sub agents 调度 - tokamak9000 - 博客园</title>
+    
+    <meta name="description" content="Grok Build 是如何工作的（四）：工具表与子 session 上一章说明了 compact 和四类减负。第二章说明过：每次模型调用都会在请求的 tools 字段里放一份客户端 tool 定义，这份定义不写入历史正文。 本章写三部分： 工具清单的确定方式，以及组装顺序。 终端命令的等待时间，以" />    
+    <meta property="og:description" content="Grok Build 是如何工作的（四）：工具表与子 session 上一章说明了 compact 和四类减负。第二章说明过：每次模型调用都会在请求的 tools 字段里放一份客户端 tool 定义，这份定义不写入历史正文。 本章写三部分： 工具清单的确定方式，以及组装顺序。 终端命令的等待时间，以" />
+    <meta property="og:image" content="https://img2024.cnblogs.com/blog/3756839/202609/3756839-20260924135041892-419234266.png" />
+    <meta property="bytedance:published_time" content="2026-08-25T21:54:12+08:00" />
+    
+    <link rel="stylesheet" href="/css/blog-common.min.css?v=6O_Ku8w_jYd3yw2BX9ElmxGv25AYbAQ-F6ZeOeZfxYc" />
+    
+    <link id="highlighter-theme-cnblogs" type="text/css" rel="stylesheet" href="/css/hljs/cnblogs.css?v=5J1NDtbnnIr2Rc2SdhEMlMxD4l9Eydj88B31E7_NhS4" />
+    <link type="text/css" rel="stylesheet" href="https://www.cnblogs.com/tokamak9000/custom.css?v=Hu/UAswMYr7NqEdo2WWoymEl6F0=" />
+    
+    <link id="mobile-style" media="only screen and (max-width: 767px)" type="text/css" rel="stylesheet" href="/css/mobile-common.min.css?v=a5tjm35tHR3Bq88JZf8V-jiXDhgs5wg823qWgRI6uRY" />
+    
+    <link id="favicon" rel="icon" type="image/x-icon" sizes="32x32" href="https://assets.cnblogs.com/favicon_v3_3.ico" />
+    <link id="favicon_svg" rel="icon" type="image/svg+xml" href="https://assets.cnblogs.com/favicon_v3_3.svg" />
+    <link rel="apple-touch-icon" href="https://assets.cnblogs.com/apple-touch-icon.png?v=2" />
+    <link rel="canonical" href="https://www.cnblogs.com/tokamak9000/p/22685061" />
+    <link type="application/rss+xml" rel="alternate" href="https://www.cnblogs.com/tokamak9000/rss" />
+    <link type="application/rsd+xml" rel="EditURI" href="https://www.cnblogs.com/tokamak9000/rsd.xml" />
+    <link type="application/wlwmanifest+xml" rel="wlwmanifest" href="https://www.cnblogs.com/tokamak9000/wlwmanifest.xml" />
+    
+    <script type="application/ld&#x2B;json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BlogPosting",
+      "@id": "https://www.cnblogs.com/tokamak9000/p/22685061",
+      "headline": "Grok Build 是如何工作的（四）：工具表的决定和 sub agents 调度",
+      "description": "Grok Build 是如何工作的（四）：工具表与子 session 上一章说明了 compact 和四类减负。第二章说明过：每次模型调用都会在请求的 tools 字段里放一份客户端 tool 定义，这份定义不写入历史正文。 本章写三部分： 工具清单的确定方式，以及组装顺序。 终端命令的等待时间，以",
+      "image": [
+        
+      ],
+      "author": {
+        "@type": "Person",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "url": "https://www.cnblogs.com/tokamak9000/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.cnblogs.com/",
+        "name": "博客园",
+        "url": "https://www.cnblogs.com/"
+      },
+      "datePublished": "2026-08-25T21:54:00.0000000&#x2B;08:00",
+      "dateModified": "2026-09-24T13:51:00.0000000&#x2B;08:00",
+      "wordCount": "23735",
+      "isPartOf": {
+        "@type": "Blog",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://www.cnblogs.com/",
+          "name": "博客园"
+        }
+      }
+    }
+    </script>
+
+    <script>
+        var currentBlogId = 861162;
+        var currentBlogApp = 'tokamak9000';
+        var isLogined = false;
+        var isBlogOwner = false;
+        window.isCorp = false;
+        window.skinName = 'Custom';
+        var visitorUserId = '';
+        window.hasCustomScript = true;
+        window.cb_enable_mathjax = true;
+        window.mathEngine = 1;
+        window.codeHighlightEngine = 1;
+        window.enableCodeLineNumber = false;
+        window.codeHighlightTheme = 'cnblogs';
+        window.darkModeCodeHighlightTheme = 'vs2015';
+        window.isDarkCodeHighlightTheme = false;
+        window.isDarkModeCodeHighlightThemeDark = true;
+        window.isDisableCodeHighlighter = false;
+        window.enableCodeThemeTypeFollowSystem = false;
+        window.enableMacStyleCodeBlock = false;        
+    </script>
+        <script>
+            window.currentPostId = 22685061;
+            window.currentPostDateAdded = '2026-08-25 21:54';
+        </script>
+    <script src="https://assets.cnblogs.com/scripts/jquery-3.3.1.min.js"></script>
+    <script src="https://cdn-www.cnblogs.com/js/blog-common.min.js?v=ICCA_82J6NfMU-3JTCh6-1NhQ2YPWoKm1fSdhz6OM9A"></script>
+        <script>updateCustomBlogReferrer();</script>
+    
+</head>
+<body class="skin-custom has-navbar mathjax3">
+    <a name="top"></a>
+    <div id="top_nav" class="navbar forpc">
+        <nav id="nav_main" class="navbar-main">
+            <ul id="nav_left" class="navbar-list navbar-left">
+                <li class="navbar-branding">
+                    <a href="https://www.cnblogs.com/" title="开发者的网上家园" role="banner">
+                        <img src="//assets.cnblogs.com/logo.svg" alt="博客园logo" />
+                    </a>
+                </li>
+                <li><a href="https://cnblogs.vip/">会员</a></li>
+                <li><a href="https://cnblogs.vip/store">周边</a></li>
+                <li><a href="https://news.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-news')">新闻</a></li>
+                <li><a href="https://q.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-q')">博问</a></li>
+                <li><a href="https://ing.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-ing')">闪存</a></li>                
+                <li><a href="https://www.cnblogs.com/cmt/p/19316348">赞助商</a></li>
+                <li><a href="https://chat2db-ai.com/" target="_blank">Chat2DB</a></li>
+            </ul>
+            <ul id="nav_right" class="navbar-list navbar-right">
+                <li>
+                    <form id="zzk_search" class="navbar-search dropdown" action="https://zzk.cnblogs.com/s" method="get" role="search">
+                        <input name="w" id="zzk_search_input" placeholder="代码改变世界" type="search" tabindex="3" autocomplete="off" />
+                        <button id="zzk_search_button" onclick="window.navbarSearchManager.triggerActiveOption()">
+                            <img id="search_icon" class="focus-hidden" src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                            <img class="hidden focus-visible" src="//assets.cnblogs.com/icons/enter.svg" alt="搜索" />
+                        </button>
+                        <ul id="navbar_search_options" class="dropdown-menu quick-search-menu">
+                            <li tabindex="0" class="active" onclick="zzkSearch(event, document.getElementById('zzk_search_input').value)">
+                                <div class="keyword-wrapper">
+                                    <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                    <div class="keyword"></div>
+                                </div>
+                                <span class="search-area">所有博客</span>
+                            </li>
+                                    <li tabindex="1" onclick="zzkBlogSearch(event, 'tokamak9000', document.getElementById('zzk_search_input').value)">
+                                        <div class="keyword-wrapper">
+                                            <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                            <div class="keyword"></div>
+                                        </div>
+                                        <span class="search-area">当前博客</span>
+                                    </li>
+                        </ul>
+                    </form>
+                </li>
+                <li id="navbar_login_status" class="navbar-list">
+                    <a class="navbar-user-info navbar-blog" href="https://i.cnblogs.com/EditPosts.aspx?opt=1" alt="写随笔" title="写随笔">
+                        <img id="new_post_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/newpost.svg" alt="写随笔" />
+                    </a>
+                    <a id="navblog-myblog-icon" class="navbar-user-info navbar-blog" href="https://www.cnblogs.com/my" alt="我的博客" title="我的博客">
+                        <img id="myblog_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/myblog.svg" alt="我的博客" />
+                    </a>
+                    <a class="navbar-user-info navbar-message navbar-icon-wrapper" href="https://msg.cnblogs.com/" alt="短消息" title="短消息">
+                        <img id="msg_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/message.svg" alt="短消息" />
+                        <span id="msg_count" style="display: none"></span>
+                    </a>
+                    <a id="navbar_lite_mode_indicator" data-current-page="blog" style="display: none" href="javascript:void(0)" alt="简洁模式" title="简洁模式启用，您在访问他人博客时会使用简洁款皮肤展示">
+                        <img class="navbar-icon" src="//assets.cnblogs.com/icons/lite-mode-on.svg" alt="简洁模式" />
+                    </a>
+                    <div id="user_info" class="navbar-user-info dropdown">
+                        <a class="dropdown-button" href="https://home.cnblogs.com/">
+                            <img id="user_icon" class="navbar-avatar" src="//assets.cnblogs.com/icons/avatar-default.svg" alt="用户头像" />
+                        </a>
+                        <div class="dropdown-menu">
+                            <a id="navblog-myblog-text" href="https://www.cnblogs.com/my">我的博客</a>
+                            <a href="https://home.cnblogs.com/">我的园子</a>
+                            <a href="https://account.cnblogs.com/settings/account">账号设置</a>
+                            <a href="https://vip.cnblogs.com/my">会员中心</a>
+                            <a href="javascript:void(0)" id="navbar_lite_mode_toggle" title="简洁模式会使用简洁款皮肤显示所有博客">
+    简洁模式 <span id="navbar_lite_mode_spinner" class="hide">...</span>
+</a>
+
+                            <a href="javascript:void(0)" onclick="account.logout();">退出登录</a>
+                        </div>
+                    </div>
+                    <a class="navbar-anonymous" href="https://account.cnblogs.com/signup">注册</a>
+                    <a class="navbar-anonymous" href="javascript:void(0);" onclick="account.login()">登录</a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+
+    <div id="page_begin_html">
+        <div id="loading"><div class="loader-inner"></div></div>
+    </div>
+
+    <div id="home">
+<div id="header">
+	<div id="blogTitle">
+        <a id="lnkBlogLogo" href="https://www.cnblogs.com/tokamak9000/"><img id="blogLogo" src="/skins/custom/images/logo.gif" alt="返回主页" /></a>		
+		
+
+<h1><a id="Header1_HeaderTitle" class="headermaintitle HeaderMainTitle" href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>
+</h1>
+<h2></h2>
+
+
+
+
+		
+	</div>
+	<div id="navigator">
+		
+<ul id="navList">
+<li><a id="blog_nav_sitehome" class="menu" href="https://www.cnblogs.com/">
+博客园</a>
+</li>
+<li>
+<a id="blog_nav_myhome" class="menu" href="https://www.cnblogs.com/tokamak9000/">
+首页</a>
+</li>
+<li>
+
+<a id="blog_nav_newpost" class="menu" href="https://i.cnblogs.com/EditPosts.aspx?opt=1">
+新随笔</a>
+</li>
+<li>
+<a id="blog_nav_contact" class="menu" href="https://msg.cnblogs.com/send/tokamak9000">
+联系</a></li>
+<li>
+<a id="blog_nav_rss" class="menu" href="javascript:void(0)" data-rss="https://www.cnblogs.com/tokamak9000/rss/">
+订阅</a>
+<!--<partial name="./Shared/_XmlLink.cshtml" model="Model" /></li>--></li>
+<li>
+<a id="blog_nav_admin" class="menu" href="https://i.cnblogs.com/">
+管理</a>
+</li>
+</ul>
+
+
+		<div class="blogStats">
+			<div id="blog_stats_place_holder"><script>loadBlogStats();</script></div>
+		</div>
+	</div>
+</div>
+<div id="main">
+	<div id="mainContent">
+	<div class="forFlow">
+		<div id="post_detail">
+    
+    <div id="topics">
+        <div class="post">
+            <h1 class = "postTitle">
+                <a id="cb_post_title_url" class="postTitle2 vertical-middle" href="https://www.cnblogs.com/tokamak9000/p/22685061" title="发布于 2026-08-25 21:54">
+    
+
+    <span role="heading" aria-level="2">Grok Build 是如何工作的（四）：工具表的决定和 sub agents 调度</span>
+    
+
+</a>
+
+            </h1>
+            <div class="clear"></div>
+            <div class="postBody">
+                <div id="cnblogs_post_body" class="blogpost-body cnblogs-markdown">
+<h1 id="grok-build-是如何工作的四工具表与子-session">Grok Build 是如何工作的（四）：工具表与子 session</h1>
+<p>上一章说明了 compact 和四类减负。第二章说明过：每次模型调用都会在请求的 <code>tools</code> 字段里放一份客户端 tool 定义，这份定义不写入历史正文。</p>
+<p>本章写三部分：</p>
+<ol>
+<li>工具清单的确定方式，以及组装顺序。</li>
+<li>终端命令的等待时间，以及进程结束后的完成通知。</li>
+<li>子 session 的创建、排队、取消，以及结果交给父 session 的方式。</li>
+</ol>
+<p><code>spawn_subagent</code>、<code>workflow</code> 和 <code>/goal</code> 都会创建子 session。创建方式不同，子 session 是否计入并发上限就不同，结束结果是否交给父 session 的模型也不同。第 4 节的表写出了每种方式的规则。</p>
+<blockquote>
+<p>Copiloted by Grok Build.</p>
+</blockquote>
+<p>术语：</p>
+<table>
+<thead>
+<tr>
+<th>词</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent 定义</td>
+<td>一份有名字的模板。模板里有系统提示，也有一份工具清单。启动主 session 的时候按这个名字选用。创建子 session 的时候也按这个名字选用</td>
+</tr>
+<tr>
+<td>子 session</td>
+<td>在父 session 之外另行启动的一份 session。它有自己的 ChatState，也有自己的 L1、L2、L3。通常由父 session 里的模型调用 <code>spawn_subagent</code> 来创建。<code>workflow</code> 和 <code>/goal</code> 也会创建子 session。创建方式不同，结束结果会不会交给父 session 的模型也不同</td>
+</tr>
+</tbody>
+</table>
+<h2 id="1-工具清单由-agent-定义决定">1. 工具清单由 Agent 定义决定</h2>
+<p>Agent 定义是一份模板。模板里的核心内容是系统提示，以及一份工具清单。系统里有多份内置的 Agent 定义。模型调用 <code>spawn_subagent</code> 的时候，参数说明里可以直接选用的只有三份：<code>general-purpose</code>、<code>explore</code>、<code>plan</code>。其余内置定义可以按名字解析到。<code>spawn_subagent</code> 的参数说明里不会列出它们。</p>
+<p>没有设置环境变量 <code>GROK_AGENT</code>，配置里也没有 <code>[agent] name</code> 的时候，主 session 使用的 Agent 定义是 <code>grok-build-plan</code>。<code>grok-build</code> 是另一份内置定义。在启动参数或配置里把 Agent 名字指定成 <code>grok-build</code> 的时候，主 session 会使用这一份定义。</p>
+<p>用户可以自己写 Agent 定义。文件是 markdown，文件开头要有 YAML frontmatter。定义的名字取 frontmatter 里的 <code>name</code>。查找这个文件的时候，读取的路径是 <code>{目录}/{name}.md</code>。</p>
+<p>查找范围：</p>
+<table>
+<thead>
+<tr>
+<th>范围</th>
+<th>路径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>项目</td>
+<td>从当前工作目录向上，直到 git 根目录。每一层查找 <code>.grok/agents/</code>，也查找同一层的 <code>.claude/agents/</code></td>
+</tr>
+<tr>
+<td>用户</td>
+<td><code>~/.grok/agents/</code>。环境变量 <code>GROK_HOME</code> 指向别的目录的时候，再查找 <code>$GROK_HOME/agents</code>。原来的 <code>~/.grok/agents/</code> 仍然在查找范围内。另外查找 <code>~/.claude/agents/</code></td>
+</tr>
+<tr>
+<td>打包</td>
+<td><code>$GROK_HOME/bundled/agents/</code>。<code>GROK_HOME</code> 指向别的目录的时候，<code>~/.grok/bundled/agents/</code> 也在查找范围内</td>
+</tr>
+</tbody>
+</table>
+<p>查找一份 Agent 定义的时候，按下面的顺序：</p>
+<ol>
+<li>项目目录里的配置文件</li>
+<li>内置的配置</li>
+<li>用户目录</li>
+<li>打包目录</li>
+<li>plugin</li>
+</ol>
+<p>遇到同名的 Agent 定义配置文件的时候，项目文件会覆盖内置的配置文件。用户目录和打包目录里的同名文件不会覆盖内置的配置文件。</p>
+<p>已经启用的 plugin 也可以提供 Agent 定义。使用 plugin 提供的定义来创建子 session 的时候，<code>subagent_type</code> 写成 <code>插件名:name</code>。冒号后面的 <code>name</code> 仍然是 frontmatter 里的 <code>name</code>。</p>
+<p>每份定义自带一份基线工具清单。下面列出本章会用到的四份定义。</p>
+<table>
+<thead>
+<tr>
+<th>名字</th>
+<th>什么时候使用</th>
+<th>基线工具清单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>grok-build-plan</code></td>
+<td>没有另行指定 Agent 定义的时候，主 session 使用这一份</td>
+<td>有终端命令、读文件、修改文件、<code>spawn_subagent</code>、<code>get_command_or_subagent_output</code>、<code>kill_command_or_subagent</code>、定时任务、<code>monitor</code>、<code>search_tool</code>、<code>use_tool</code>、<code>update_goal</code>、<code>workflow</code>、<code>enter_plan_mode</code>、<code>exit_plan_mode</code>、向用户提问。没有 <code>wait_commands_or_subagents</code></td>
+</tr>
+<tr>
+<td><code>general-purpose</code></td>
+<td><code>spawn_subagent</code> 没有填写 <code>subagent_type</code> 的时候，使用这一份</td>
+<td>有终端命令、读文件、修改文件、<code>spawn_subagent</code>、<code>get_command_or_subagent_output</code>、<code>wait_commands_or_subagents</code>、<code>kill_command_or_subagent</code>、定时任务、<code>monitor</code>、<code>search_tool</code>、<code>use_tool</code>、<code>update_goal</code>。没有 <code>workflow</code>，没有进入和退出 plan mode 的工具，也没有向用户提问</td>
+</tr>
+<tr>
+<td><code>explore</code></td>
+<td>创建子 session、用来查看代码库的时候，使用这一份</td>
+<td>有读文件、列目录、搜索。没有终端命令，也没有修改文件的工具</td>
+</tr>
+<tr>
+<td><code>plan</code></td>
+<td>创建子 session、用来写实现计划的时候，使用这一份</td>
+<td>有读文件、列目录、搜索、待办列表。没有终端命令，也没有修改文件的工具</td>
+</tr>
+</tbody>
+</table>
+<p>会话启动的时候，还会按本机的功能开关，在基线清单上追加工具，或者从清单里删除工具。</p>
+<table>
+<thead>
+<tr>
+<th>条件</th>
+<th>清单上的变化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>memory、网页搜索、<code>web_fetch</code>、lsp、图像生成这几项功能打开</td>
+<td>对应的工具出现在清单里。<code>explore</code> 和 <code>plan</code> 也会加上这些已经打开的工具</td>
+</tr>
+<tr>
+<td>基线里没有修改文件的工具</td>
+<td>功能开关不会加入终端命令，也不会加入修改文件的工具</td>
+</tr>
+<tr>
+<td>清单里已经有修改文件的工具</td>
+<td>追加 <code>write</code></td>
+</tr>
+<tr>
+<td><code>workflows</code> 打开。这是默认</td>
+<td>删除 <code>update_goal</code>。<code>workflow</code> 留在清单里</td>
+</tr>
+<tr>
+<td><code>workflows</code> 关掉</td>
+<td>删除 <code>workflow</code>。<code>update_goal</code> 留在清单里</td>
+</tr>
+<tr>
+<td>主 session 使用 <code>grok-build</code> 这一族。<code>grok-build-plan</code> 属于这一族</td>
+<td>加上 <code>send_feedback</code></td>
+</tr>
+</tbody>
+</table>
+<p>创建子 session 的时候，模型在 <code>subagent_type</code> 里写 Agent 定义的名字。这个参数的默认值是 <code>general-purpose</code>。此时使用的就是上面这一份定义。</p>
+<h2 id="2-工具清单的组装顺序">2. 工具清单的组装顺序</h2>
+<p>启动主 session 或者子 session 的时候，按下面的顺序得到这一份 session 的内置工具清单。之后每一次模型调用，都会把当时的这份内置清单放进请求的 <code>tools</code> 字段。MCP 工具不放进这个字段。</p>
+<p><img src="https://img2024.cnblogs.com/blog/3756839/202609/3756839-20260924135041892-419234266.png" alt="tool-list-assembly.drawio" loading="lazy"></p>
+<p>上图左侧是这 5 步。右下角是 MCP。MCP 注册在 session 上，不写入 <code>tools</code>。每一步的规则写在下面。</p>
+<ol>
+<li>
+<p><strong>取出基线清单。</strong> 按这一次选中的 Agent 定义，取出它的基线工具清单。</p>
+</li>
+<li>
+<p><strong>按功能开关追加或删除工具。</strong> 上一节的表写了 memory、网页搜索、<code>web_fetch</code>、lsp、图像生成，也写了 <code>workflows</code> 和 <code>send_feedback</code>。子 session 执行到这一步的时候，清单里没有向用户提问，没有 <code>send_feedback</code>，也没有 <code>workflow</code>。</p>
+</li>
+<li>
+<p><strong>应用允许名单和禁止名单。</strong> 这里包括 Agent 定义里的 <code>tools</code> 和 <code>disallowedTools</code>，也包括这次启动命令上的 <code>--tools</code> 和 <code>--disallowed-tools</code>。</p>
+</li>
+<li>
+<p><strong>写成模型看见的名字。</strong> 这一步确定工具名、参数名、schema 和描述。</p>
+<ul>
+<li>终端命令的工具名是 <code>run_terminal_command</code>。它的后台参数名是 <code>background</code>。</li>
+<li>创建子 session 的工具名是 <code>spawn_subagent</code>。它的后台参数名也是 <code>background</code>。</li>
+<li>读取输出的工具名是 <code>get_command_or_subagent_output</code>。</li>
+<li>等待结束的工具名是 <code>wait_commands_or_subagents</code>。</li>
+<li>结束一条命令或一个子 session 的工具名是 <code>kill_command_or_subagent</code>。</li>
+</ul>
+</li>
+<li>
+<p><strong>创建子 session 的时候，再从清单里删除一些工具。</strong></p>
+<p>默认的最大嵌套深度是 1。解析的时候先看环境变量 <code>GROK_SUBAGENTS_MAX_DEPTH</code>，然后看配置项 <code>[subagents] max_depth</code>，然后看远端设置。这三项都没有的时候，深度是 1。配置值小于 1 的时候，实际使用的深度是 1。</p>
+</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>条件</th>
+<th>清单上的变化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>子 session 的深度已经到达这个上限</td>
+<td>清单里没有 <code>spawn_subagent</code></td>
+</tr>
+<tr>
+<td>清单里已经没有 <code>spawn_subagent</code>，也没有能够把进程放到后台运行的终端命令</td>
+<td><code>get_command_or_subagent_output</code> 和 <code>kill_command_or_subagent</code> 一起删除</td>
+</tr>
+<tr>
+<td>由 <code>workflow</code> 创建出来的子 session</td>
+<td>再删除定时任务的创建、列出和删除</td>
+</tr>
+</tbody>
+</table>
+<p><code>general-purpose</code> 的基线里仍有终端命令。所以 <code>get_command_or_subagent_output</code> 和 <code>kill_command_or_subagent</code> 会继续留在它的清单里。<code>explore</code> 和 <code>plan</code> 的基线里没有这两项。</p>
+<p>进入 plan mode 之后，发给模型的 <code>tools</code> 字段仍然是上面这份内置清单。plan mode 不会从这份清单里删除工具。</p>
+<p>MCP 服务器连接成功之后，它提供的工具会注册到这个 session 上。工具名的格式是 <code>服务器名__工具名</code>。模型先调用 <code>search_tool</code> 读取 schema，再调用 <code>use_tool</code> 执行。</p>
+<p>这个名字如果和清单里已有工具的名字相同，已有的工具会留在清单里。这条 MCP 工具不会被注册。</p>
+<p>MCP 服务器连接或者断开的时候，系统不会重新组装内置清单。基线里没有的终端命令和修改文件工具，也不会在这个时候被加进清单。</p>
+<h2 id="3-终端命令">3. 终端命令</h2>
+<p>模型看见的工具名是 <code>run_terminal_command</code>。参数有 <code>command</code>、<code>description</code>、<code>timeout</code> 和 <code>background</code>。<code>timeout</code> 的单位是毫秒。<code>command</code> 和 <code>description</code> 是必填参数。</p>
+<p><code>background</code> 参数的默认值是 false。此时这次 tool call 会等待进程结束，或者等到本节后面给出的截止时刻。</p>
+<p><code>background</code> 写成 true 的时候，这一轮不会等待进程退出。<code>tool_result</code> 会马上带上任务 id，进程继续运行。<code>timeout</code> 不填的时候，这条后台进程不会按 120 秒结束。<code>timeout</code> 写成 0 的时候，同样不会按 120 秒结束。<code>timeout</code> 写成正数的时候，这个正数是这条后台进程的终止时限，最长 10 小时。这条后台进程还有一道 10 小时的寿命上限。计时从进程启动的那一刻开始。</p>
+<h3 id="前台命令的等待时间">前台命令的等待时间</h3>
+<p>生产配置里，前台命令超过等待时间之后会转入后台。这个行为由 <code>[toolset.bash] auto_background_on_timeout</code> 控制。解析的时候先看本地 toml，然后看远端设置。这两项都没有的时候，值是 true。</p>
+<p>前台阻塞时间的上限默认是 15 秒。本地配置 <code>[toolset.bash] foreground_block_budget_ms</code> 写了值的时候，使用写进去的这个值。没有写的时候，再看环境变量 <code>GROK_FOREGROUND_BLOCK_BUDGET_MS</code>。环境变量也没有的时候，上限是 15 秒。</p>
+<p>这两项都保持默认的时候，路径如下。</p>
+<div class="mermaid">flowchart TD
+  call["调用 run_terminal_command"] --&gt; bg{"background 的值"}
+  bg --&gt;|"true"| now["马上返回任务 id，进程继续运行"]
+  bg --&gt;|"默认 false"| sw{"超时后转入后台"}
+  sw --&gt;|"默认打开"| wait["等到 timeout 和前台阻塞上限里更早的时刻。上限默认 15 秒"]
+  wait --&gt; left{"进程是否已经退出"}
+  left --&gt;|"已经退出"| ok["返回退出码和截断后的输出，没有任务 id"]
+  left --&gt;|"还在运行"| back["转入后台，timeout 换成 10 小时"]
+  sw --&gt;|"关掉"| kill["等到 timeout 后结束进程。先 SIGTERM，1 秒后 SIGKILL。tool_result 里没有任务 id"]
+</div><p><code>timeout</code> 不填的时候，前台进程自己的终止时限是 120 秒。这个 120 秒会和前台阻塞上限比较。默认的比较结果是 15 秒。模型把 <code>timeout</code> 写成大于 15 秒的时候，这一轮的等待时间仍然是 15 秒。写成小于 15 秒的时候，这一轮会等到这个 <code>timeout</code>，然后把进程转入后台。</p>
+<p>进程还在运行的时候，会转入后台。转入后台的时候，原来的 <code>timeout</code> 会被换成 10 小时。计时从进程启动的那一刻开始。这一轮的 <code>tool_result</code> 会带上任务 id。</p>
+<table>
+<thead>
+<tr>
+<th>条件</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型把 <code>timeout</code> 写成比前台阻塞上限更短</td>
+<td>这一轮等到这个 <code>timeout</code>，然后把进程转入后台</td>
+</tr>
+<tr>
+<td>前台阻塞上限配置成 <code>0</code></td>
+<td>这一轮等到 <code>timeout</code> 再把进程转入后台。<code>timeout</code> 不填的时候，等到 120 秒</td>
+</tr>
+<tr>
+<td>超时转入后台这个开关关掉</td>
+<td>没有上面那道 15 秒的阻塞上限。等到 <code>timeout</code>，进程仍然没有退出，就结束这个进程。先发送 SIGTERM，1 秒之后发送 SIGKILL。<code>tool_result</code> 按超时返回，里面没有任务 id。前台等待还有一道额外的时间上限，默认是 300 秒</td>
+</tr>
+</tbody>
+</table>
+<p>生产安装里，模型可以填写的 <code>timeout</code> 最长是 10 小时。这一轮实际等待的时间，仍然由上面的前台阻塞上限决定。</p>
+<p>前台进程在时限之内结束的时候，<code>tool_result</code> 里有退出码，也有截断之后的输出。运行的时候，输出会按字符数截断。默认保留 20000 个字符。截断之后保留文首和文尾。完整输出写在这次调用的日志文件里。<code>tool_result</code> 里带有这个文件的路径。这次返回里没有任务 id。工具描述里的句子写的是：输出超过 40000 个字符会截断。运行时实际使用的截断长度是 20000 个字符。</p>
+<p>用户按下停止的时候，前台进程会被 SIGKILL 结束。</p>
+<h3 id="等待期间把前台进程转入后台">等待期间把前台进程转入后台</h3>
+<p>下面两种情况会把还在运行的前台进程转入后台。进程不会停止。这一轮的 <code>tool_result</code> 会带上任务 id。之后这条进程按后台进程的规则处理。</p>
+<ul>
+<li>用户在 TUI 里把这个进程转入后台。默认按键是 Ctrl+B。</li>
+<li>用户用 send-now 发出下一条消息。send-now 会先取消当前这一轮，再发送这条消息。还在运行的前台进程会被转入后台。</li>
+</ul>
+<p>下一条用户消息的默认处理方式由 <code>[ui].follow_up_behavior</code> 决定，默认值是 <code>queue</code>。此时这条消息会排进队列。当前这一轮继续等待。前台进程继续在前台运行。</p>
+<p>把 <code>[ui].follow_up_behavior</code> 写成 <code>steer</code>，并且当前这一轮正在等待这条命令的时候，下一条消息会按 send-now 处理。goal 的状态是进行中的时候，这条 send-now 不会取消当前这一轮。这条消息会插入到当前这一轮里。</p>
+<h3 id="后台进程的结束条件">后台进程的结束条件</h3>
+<p>后台进程按下面的条件结束。</p>
+<table>
+<thead>
+<tr>
+<th>条件</th>
+<th>结束方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>background</code> 写成 true，并且 <code>timeout</code> 是正数</td>
+<td>到达这个 <code>timeout</code> 后结束，最长 10 小时</td>
+</tr>
+<tr>
+<td><code>timeout</code> 不填</td>
+<td>不按 120 秒结束</td>
+</tr>
+<tr>
+<td><code>timeout</code> 写成 0</td>
+<td>不按 120 秒结束</td>
+</tr>
+<tr>
+<td>显式放到后台，或者超时之后转入后台</td>
+<td>另有一道 10 小时的寿命上限。到达这个时间之后，先发送 SIGTERM，随后发送 SIGKILL</td>
+</tr>
+<tr>
+<td>输出文件达到体积上限。默认是 5 GiB</td>
+<td>进程被结束</td>
+</tr>
+</tbody>
+</table>
+<p>读取一条已经在后台运行的命令的输出，使用 <code>get_command_or_subagent_output</code>。等待它结束，使用 <code>wait_commands_or_subagents</code>。结束它，使用 <code>kill_command_or_subagent</code>。<code>kill_command_or_subagent</code> 作用在终端进程上的时候，先发送 SIGTERM，1 秒之后发送 SIGKILL。</p>
+<p>默认主 session 的基线清单里没有 <code>wait_commands_or_subagents</code>。<code>general-purpose</code> 的基线清单里有这一项。默认主 session 和 <code>general-purpose</code> 都有 <code>get_command_or_subagent_output</code> 和 <code>kill_command_or_subagent</code>。</p>
+<h3 id="进程结束后的完成通知">进程结束后的完成通知</h3>
+<p>进程结束之后，完成消息会进入 L1 的待处理队列。先转入后台、后来才退出的进程，它的完成消息也会进入这个队列。队列最多保留 50 条。条数超出 50 的时候，队列会丢掉最旧的一条。</p>
+<p><code>features.auto_wake</code> 的默认值是打开。对应的环境变量是 <code>GROK_AUTO_WAKE</code>。</p>
+<p>session 处于空闲，并且 auto-wake 是打开的时候，L1 会把队列里的消息合成一轮输入，交给 L2。这一轮的来源记为后台完成通知。goal 的状态对这一步的影响如下。</p>
+<table>
+<thead>
+<tr>
+<th>goal 的状态</th>
+<th>session 空闲、auto-wake 打开的时候</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>进行中</td>
+<td>这些完成消息不会被合成新的一轮</td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>这些完成消息不会被合成新的一轮</td>
+</tr>
+<tr>
+<td>暂停</td>
+<td>仍会把完成消息合成一轮</td>
+</tr>
+</tbody>
+</table>
+<p>用户的下一条 Prompt 先到达的时候，完成说明可以附在这条用户消息前面的 reminder 里。goal 的状态是进行中，或者是已完成的时候，完成说明仍可以附在 reminder 里。</p>
+<h2 id="4-子-session-的创建等待与结果">4. 子 session 的创建、等待与结果</h2>
+<p>子 session 是在父 session 之外另行启动的一份 session。它有自己的 ChatState，有自己的 L1、L2、L3，也会自己做 compact。模型调用 <code>spawn_subagent</code> 的时候，新建出来的 ChatState 里没有父 session 的对话。父 session 的对话历史里会留下这次调用，以及对应的 <code>tool_result</code>。之后还可能写入一条完成提醒，或者写入一次自动唤醒。子 session 内部的工具调用不会写入父 session 的历史。</p>
+<p>子 session 这个功能默认是打开的。</p>
+<table>
+<thead>
+<tr>
+<th>条件</th>
+<th>这个功能</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>配置里没有 <code>[subagents]</code> 这一段</td>
+<td>打开</td>
+</tr>
+<tr>
+<td>配置里写了 <code>[subagents]</code> 这一段，但是没有写 <code>enabled</code></td>
+<td>关掉。<code>enabled</code> 的值是 false</td>
+</tr>
+<tr>
+<td>环境变量 <code>GROK_SUBAGENTS=0</code></td>
+<td>关掉</td>
+</tr>
+<tr>
+<td>命令行参数 <code>--subagents</code></td>
+<td>强制打开。优先级高于环境变量，也高于配置段</td>
+</tr>
+</tbody>
+</table>
+<p>功能关掉之后，父 session 的工具清单里没有 <code>spawn_subagent</code>。</p>
+<h3 id="三种创建子-session-的方式">三种创建子 session 的方式</h3>
+<p>模型调用 <code>spawn_subagent</code> 会创建子 session。父 session 的模型调用 <code>workflow</code> 之后，脚本里也可以创建子 session。用户运行 <code>/goal</code> 的时候，产品代码会自己创建子 session，这次创建不经过 <code>spawn_subagent</code>。</p>
+<p>同一个父 session 里，由 <code>spawn_subagent</code> 或 <code>/goal</code> 创建、并且还在运行的子 session，默认加在一起最多 32 个。<code>workflow</code> 创建的子 session 不计入这 32 个。它使用 <code>workflow</code> 自己的并发池。</p>
+<table>
+<thead>
+<tr>
+<th>发起方</th>
+<th>什么情况下会创建</th>
+<th>并发上限和结束结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>spawn_subagent</code></td>
+<td>父 session 的模型在 L3 发出这条 tool call</td>
+<td>计入上面的 32 个。子 session 结束之后，结果会交给父 session 的模型</td>
+</tr>
+<tr>
+<td><code>workflow</code></td>
+<td>父 session 的模型调用 <code>workflow</code>，脚本里再创建子 session</td>
+<td>不计入这 32 个。子 session 结束之后，结果不交给父 session 的模型</td>
+</tr>
+<tr>
+<td><code>/goal</code></td>
+<td>用户运行 <code>/goal</code> 的时候，由产品代码创建</td>
+<td>计入这 32 个。子 session 结束之后，结果不交给父 session 的模型</td>
+</tr>
+</tbody>
+</table>
+<h3 id="spawn_subagent-的参数">spawn_subagent 的参数</h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prompt</code></td>
+<td>必填，没有默认值</td>
+<td>作为用户消息写入子 session</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>必填，没有默认值</td>
+<td>一段短说明。启动通知和完成结果里都会带上它</td>
+</tr>
+<tr>
+<td><code>subagent_type</code></td>
+<td><code>general-purpose</code></td>
+<td>选择哪一份 Agent 定义。第 1 节列出了常用的四份，以及每份的基线工具清单</td>
+</tr>
+<tr>
+<td><code>background</code></td>
+<td>true</td>
+<td>默认值是 true。此时 tool call 会在子 session id 分配完成之后返回这个 id，sub agent 异步运行。写成 false 的时候，这次调用会等待子 session 结束</td>
+</tr>
+<tr>
+<td><code>isolation</code></td>
+<td><code>none</code></td>
+<td><code>none</code> 表示工作目录与父 session 相同。<code>worktree</code> 表示另外创建一份 git worktree</td>
+</tr>
+<tr>
+<td><code>cwd</code></td>
+<td>可以不填</td>
+<td>把工作目录指定成一个已经存在的目录</td>
+</tr>
+<tr>
+<td><code>resume_from</code></td>
+<td>可以不填</td>
+<td>接续一个已经结束的子 session。空字符串、<code>null</code>、<code>none</code>、<code>undefined</code> 都按没有填写这个参数处理</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>父 session 当前使用的模型</td>
+<td>指定子 session 使用的模型。填写了 <code>resume_from</code> 的时候，系统不使用调用参数里的这个值</td>
+</tr>
+</tbody>
+</table>
+<p><code>cwd</code> 有下面几条规则。</p>
+<ul>
+<li>填写了 <code>cwd</code>，并且这次调用没有写 <code>resume_from</code> 的时候，这个路径必须是一个已经存在的目录。</li>
+<li><code>cwd</code> 和 <code>isolation=worktree</code> 同时指向一个已经存在的目录，这次调用会失败。</li>
+<li>这个路径不存在，同时又写了 <code>worktree</code> 的时候，这次调用会忽略 <code>cwd</code>，改为按 worktree 创建目录。</li>
+<li>填写了 <code>resume_from</code> 的时候，系统不使用 <code>cwd</code>。</li>
+</ul>
+<p><code>model</code> 按下面的顺序解析。</p>
+<ol>
+<li>调用参数里的模型名</li>
+<li><code>[subagents.models]</code> 里按类型写的名字</li>
+<li>Agent 定义上的模型</li>
+<li>父 session 当前使用的模型</li>
+</ol>
+<p>调用参数里的名字不在模型目录中的时候，这次调用会失败，并且不会返回子 session id。<code>resume_from</code> 会继续使用来源 session 当时使用的模型。那个模型已经不在目录里的时候，这次接续会失败。</p>
+<p>来源 session 要同时满足下面三条。其中一条不成立的时候，这次调用会失败。来源 session 还在运行，或者还在并发队列里的时候，这次调用也会失败。</p>
+<ul>
+<li>已经结束</li>
+<li>属于当前这个父 session</li>
+<li><code>subagent_type</code> 与这次调用相同</li>
+</ul>
+<p>接续成功之后：</p>
+<ul>
+<li>系统提示和工具清单会按当前的 Agent 定义重新生成。对话历史会从来源 session 接下去。</li>
+<li>工作目录继续使用来源 session 的目录。来源 session 有 worktree 的时候，继续使用那份 worktree。</li>
+<li>worktree 的目录已经不在，并且留有快照的时候，会按快照把目录重建出来。</li>
+<li>目录已经不在，并且没有快照的时候，改为使用与父 session 相同的目录。</li>
+</ul>
+<h3 id="子-session-启动之后能读到的内容">子 session 启动之后能读到的内容</h3>
+<ol>
+<li>一份新的 ChatState。里面没有父 session 的对话。写了 <code>resume_from</code> 的时候，对话历史从来源 session 接下去。</li>
+<li>系统提示按选中的 Agent 定义生成。</li>
+<li>项目说明（包括 <code>AGENTS.md</code>）按子 session 的工作目录去发现。发现到的全文会写入对话。发现规则和主 session 相同。<code>spawn_subagent</code> 的工具说明里写的是：子 session 收到的是压缩之后的项目说明。实际写入对话的是发现到的全文。</li>
+<li>父 session 的 ChatState 不会复制给子 session。需要子 session 知道的事实，要写在 <code>prompt</code> 里。</li>
+<li><code>prompt</code> 作为用户消息交给子 session 的 L2。子 session 内部可以多次调用模型，也可以多次使用工具，直到这条 Prompt 对应的 L2 结束。</li>
+<li>工具清单按第 2 节的顺序组装。MCP、skills、向用户提问这三项的规则在下面这张表里。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MCP</td>
+<td>不放进 <code>tools</code> 字段。按 <code>mcpInheritance</code> 从父 session 当时已经连接的服务器里选择，供 <code>search_tool</code> 和 <code>use_tool</code> 使用</td>
+</tr>
+<tr>
+<td>skills</td>
+<td><code>general-purpose</code> 会继承父 session 当时已经发现的 skills 列表。<code>explore</code> 和 <code>plan</code> 不继承这份列表。这两份定义仍然会按子 session 自己的工作目录去发现 skills，除非定义里把 <code>discover_skills</code> 写成 false</td>
+</tr>
+<tr>
+<td>向用户提问</td>
+<td>清单里没有这一项。<code>send_feedback</code> 也不在清单里</td>
+</tr>
+</tbody>
+</table>
+<p>自定义的 Agent 定义可以用 YAML 字段 <code>mcpInheritance</code> 限制要继承的 MCP 服务器。</p>
+<table>
+<thead>
+<tr>
+<th>取值</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>all</code>。不写这个字段的时候就是这个值</td>
+<td>继承父 session 当时已经连接的全部服务器</td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>不继承任何 MCP 服务器</td>
+</tr>
+<tr>
+<td><code>named: [...]</code></td>
+<td>只继承列出的名字</td>
+</tr>
+<tr>
+<td><code>except: [...]</code></td>
+<td>先继承全部服务器，再去掉列出的名字</td>
+</tr>
+</tbody>
+</table>
+<p>内置的 Agent 定义都不写这个字段，所以按 <code>all</code> 处理。</p>
+<p>子 session 的清单里没有 <code>enter_plan_mode</code>，也没有 <code>exit_plan_mode</code>。父 session 正处于 plan mode 的时候，父 session 仍然可以调用 <code>spawn_subagent</code>。清单里有修改文件工具的子 session 可以修改文件。<code>explore</code> 和 <code>plan</code> 的基线里没有修改文件的工具，也没有终端命令。</p>
+<p>子 session 会自己做 compact。compact 的规则在上一章。</p>
+<p>子 session 收到 HTTP 429 的时候，会先等待，再重试。默认最多重试 8 次。累计等待时间默认是 150 秒。重试次数的环境变量是 <code>GROK_SUBAGENT_RATE_LIMIT_MAX_ATTEMPTS</code>。主 session 不使用这一层等待。其它错误的重试和主 session 使用同一套规则。第二章写了主 session 的重试。</p>
+<h3 id="子-session-的启动步骤">子 session 的启动步骤</h3>
+<ol>
+<li>
+<p>先检查深度。当前 session 的深度已经到达上限的时候，这次调用会失败，并且不会返回子 session id。默认的最大嵌套深度是 1。第 2 节第 5 步会因此从第一层子 session 的清单里删除 <code>spawn_subagent</code>。最大嵌套深度配置成 2 或者更大的时候，第一层子 session 才可以再创建子 session。</p>
+</li>
+<li>
+<p>然后检查参数。检查没有通过的时候，调用会失败，并且不会返回子 session id。</p>
+<ul>
+<li><code>subagent_type</code> 必须能解析到一份定义，并且没有被 <code>[subagents.toggle]</code> 关掉。</li>
+<li>写了 <code>cwd</code>，并且这次调用没有填写 <code>resume_from</code> 的时候，这个路径必须是一个已经存在的目录。</li>
+<li><code>cwd</code> 和 <code>isolation=worktree</code> 同时指向一个已经存在的目录，调用会失败。</li>
+<li>模型名不在模型目录里的时候，调用会失败。</li>
+</ul>
+</li>
+<li>
+<p>然后检查并发数量。</p>
+</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>计入上限的范围</td>
+<td>同一个父 session 下面，由 <code>spawn_subagent</code> 或 <code>/goal</code> 创建、并且此刻还在运行的子 session</td>
+</tr>
+<tr>
+<td>上限</td>
+<td>默认 32。解析的时候先看环境变量 <code>GROK_MAX_CONCURRENT_SUBAGENTS</code>，然后看配置项 <code>[subagents] max_concurrent</code>，然后看远端设置。这三项都没有的时候，上限是 32。这个上限最小是 1</td>
+</tr>
+<tr>
+<td>达到上限</td>
+<td>新的创建请求会排队。有一个计入上限的子 session 结束之后，系统才会启动队列里的下一个创建请求</td>
+</tr>
+<tr>
+<td>达到上限后改为失败</td>
+<td>环境变量 <code>GROK_SUBAGENT_LIMIT_BEHAVIOR</code> 设成 <code>fail</code> 的时候，直接失败，不再排队。配置里写成 <code>fail</code> 的时候，也是直接失败。这种失败发生在返回子 session id 之前</td>
+</tr>
+<tr>
+<td><code>workflow</code> 创建的子 session</td>
+<td>不计入这 32 个</td>
+</tr>
+</tbody>
+</table>
+<ol start="4">
+<li>
+<p>按选中的 Agent 定义组装工具清单。组装顺序就是第 2 节的 5 步。MCP 和 skills 按上一小节的表处理。</p>
+</li>
+<li>
+<p>如果这次调用写了 <code>resume_from</code>，按上一小节的规则检查来源 session，并接续它的对话历史。</p>
+</li>
+<li>
+<p>确定工作目录。</p>
+<ul>
+<li><code>worktree</code> 创建成功的时候，新目录是当时工作区的一份拷贝，里面包括还没有提交的改动。子 session 在这份拷贝上修改文件。</li>
+<li><code>worktree</code> 创建失败的时候，子 session 改为使用与父 session 相同的目录，并且继续运行。</li>
+<li><code>isolation</code> 的值是 <code>none</code>，并且 <code>cwd</code> 是一个已经存在的目录的时候，工作目录就是 <code>cwd</code>。</li>
+<li>没有创建出 worktree，也没有可用的 <code>cwd</code> 的时候，工作目录是父 session 的目录。</li>
+</ul>
+</li>
+<li>
+<p>在一个新线程里启动子 session，把 <code>prompt</code> 交给它的 L2。</p>
+</li>
+</ol>
+<p><code>background</code> 为 true 的时候，这一轮会等到创建请求被接受，并且子 session id 已经分配，然后返回这个 id。这一轮不会等子 session 真正开始运行。请求还在排队的时候，也会先返回子 session id。正在运行的数量降到上限以下之后，排队中的子 session 才会启动。类型、深度、<code>cwd</code>、模型这些检查如果失败，会在返回 id 之前报错。并发行为设成达到上限就失败的时候，也在返回 id 之前报错。</p>
+<p>子 session id 已经返回之后，如果父 session 已经不存在，这次失败会写进日志。已经返回的 <code>tool_result</code> 不会被改写。</p>
+<h3 id="spawn_subagent-的返回时机">spawn_subagent 的返回时机</h3>
+<p><code>background</code> 参数的默认值是 true。此时 tool call 会在子 session id 分配完成之后返回这个 id，sub agent 异步运行。返回的文本里有这个 id，也说明之后可以用 <code>get_command_or_subagent_output</code> 读取输出。</p>
+<p>终端命令的 <code>background</code> 默认值是 false。此时 tool call 会等待进程结束。</p>
+<p><code>spawn_subagent</code> 的 <code>background</code> 写成 false 的时候，这次 tool call 会等待子 session 结束。最长等待 600 秒。这个时间由环境变量 <code>GROK_SUBAGENT_AWAIT_BUDGET_MS</code> 控制。</p>
+<table>
+<thead>
+<tr>
+<th>条件</th>
+<th>这次 <code>tool_result</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>background</code> 是 true。这是默认值</td>
+<td>子 session id 分配完成之后返回这个 id。sub agent 异步运行</td>
+</tr>
+<tr>
+<td><code>background</code> 是 false，并且子 session 在 600 秒内结束</td>
+<td>返回结束结果。成功的时候，结果里有子 session 最后一段助手文本</td>
+</tr>
+<tr>
+<td><code>background</code> 是 false，等到 600 秒子 session 仍在运行</td>
+<td>改为只返回子 session id。sub agent 继续异步运行</td>
+</tr>
+</tbody>
+</table>
+<p>这次调用如果正在等待，而子 session 还排在那 32 个并发上限的后面，排队花费的时间会计入这 600 秒。600 秒到达的时候，子 session 如果还在队列里，也会先返回 id。这条创建请求继续留在队列里。</p>
+<p>返回文本的末尾，在下面的条件成立的时候，会再附上一句：<code>Do not only poll the child. Continue unfinished parent work now.</code></p>
+<p>用来判断的文本来自父 session 的 <code>chat_history.jsonl</code>。系统读取最近最多 12 条用户消息。带有 <code>synthetic_reason</code> 的合成消息不参与判断。一条用户消息都没有的时候，返回文本里不附上这一句。</p>
+<p>参与匹配的是最新的一条用户消息，以及它前面最多 2 条用户消息。匹配之前先把文本转成小写，再看里面有没有词表中的片段。词表是固定的英文，其中有 <code>implement</code>、<code>pytest</code>、<code>cargo test</code>、<code>fix the</code>、<code>bug</code>、<code>unfinished</code>、<code>deploy</code>、<code>ci fail</code>、<code>still fail</code>。</p>
+<p>这 3 条里任意一条包含词表中的片段，就会附上这一句。最新一条里含有 <code>while waiting</code> 或 <code>whilst waiting</code> 的时候，也会附上。</p>
+<p>这次匹配不读取 todo 列表。只靠子 session 的 <code>description</code> 或 <code>prompt</code>，不会让这一句被附上。用户消息是中文，并且里面没有这些英文片段的时候，这一句不会附上。</p>
+<h3 id="等待期间的下一条用户消息">等待期间的下一条用户消息</h3>
+<p>下一条用户消息到达的时候，当前这一轮和子 session 按下面的规则处理。</p>
+<table>
+<thead>
+<tr>
+<th>条件</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>下一条用户消息按默认方式排进队列</td>
+<td>这一轮继续等待。正在等待的那个子 session 继续运行。更早已经在后台运行的子 session 也继续运行</td>
+</tr>
+<tr>
+<td><code>[ui].follow_up_behavior</code> 写成 <code>steer</code>，当前这一轮正在等待子 session，并且 goal 的状态是已完成、已暂停，或者当前没有 goal</td>
+<td>这一轮会被取消。正在等待的那个子 session 会改为在后台继续运行。更早已经在后台运行的子 session 继续运行</td>
+</tr>
+<tr>
+<td><code>[ui].follow_up_behavior</code> 写成 <code>steer</code>，当前这一轮正在等待子 session，并且 goal 的状态是进行中</td>
+<td>这条消息会插入到当前这一轮里。当前这一轮继续等待。正在等待的那个子 session 继续运行</td>
+</tr>
+<tr>
+<td>用户按下停止，并且在选择里让子 session 继续运行。或者 <code>[ui].cancel_subagents_on_turn_cancel</code> 的值是 <code>always_continue</code></td>
+<td>正在前台等待的那个子 session 会改为在后台继续运行。更早几轮已经在后台运行的子 session 继续运行</td>
+</tr>
+</tbody>
+</table>
+<h3 id="取消">取消</h3>
+<p><code>[ui].cancel_subagents_on_turn_cancel</code> 的默认值是询问。写成 <code>always_stop</code> 的时候，系统不会先询问。配置仍然是询问，并且本 session 里还有由 <code>spawn_subagent</code> 或 <code>/goal</code> 创建的子 session 在运行的时候，TUI 会先给出选择。</p>
+<table>
+<thead>
+<tr>
+<th>条件</th>
+<th>取消范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>用户选择停止这些子 session，或者配置的值是 <code>always_stop</code></td>
+<td>这个 session 里所有由 <code>spawn_subagent</code> 或 <code>/goal</code> 创建的子 session。包括更早几轮还在后台运行的，也包括还排在并发队列里的创建请求。不包括 <code>workflow</code> 创建的子 session</td>
+</tr>
+<tr>
+<td><code>kill_command_or_subagent</code> 的参数是一个子 session id</td>
+<td>这一个子 session。它当前的 L2 会被取消。它自己启动的后台终端进程会被结束</td>
+</tr>
+<tr>
+<td>删除父 session</td>
+<td>它下面还在运行的子 session 会全部被取消。包括 <code>workflow</code> 创建的子 session</td>
+</tr>
+</tbody>
+</table>
+<p>用户选择停止，或者配置的值是 <code>always_stop</code> 的时候，下一轮开始之前，再次调用 <code>spawn_subagent</code> 会被拒绝。</p>
+<h3 id="子-session-结束之后交给父-session-的内容">子 session 结束之后交给父 session 的内容</h3>
+<div class="mermaid">flowchart TD
+  fin["子 session 结束"] --&gt; waiting{"父 session 是否还在这次调用里等待"}
+  waiting --&gt;|"还在前台等待"| front["结果写入这次 tool_result"]
+  waiting --&gt;|"background 为 true，或等待满 600 秒后改为后台"| later["结果不写入这次 tool_result"]
+</div><p>这张图只区分两条路径：结果写入这次 <code>tool_result</code>，或者不写入这次 <code>tool_result</code>。空文本的摘要、worktree 的路径，以及自动唤醒的条件，写在下面。</p>
+<p>子 session 成功结束，并且父 session 还在前台等待的时候，父 session 收到的是从子 session 对话尾部取出的助手文本。这段文本是空的时候，系统会换成一句摘要。摘要里有工具调用次数，也有轮次。有 worktree 的时候，结果里会带上这份 worktree 的路径。文件改动还在那份 worktree 上。子 session 结束的时候，这些改动不会自动合并到父 session 的工作目录。</p>
+<p>参数检查失败的时候，这一轮的 <code>tool_result</code> 是错误，并且不会返回子 session id。失败发生在子 session 启动之前。失败的情况有这些：</p>
+<ul>
+<li>类型无法解析</li>
+<li>这个类型已经被关掉</li>
+<li>深度已经到达上限</li>
+<li><code>cwd</code> 指向的目录不存在</li>
+<li>模型名不在目录里</li>
+<li><code>resume_from</code> 不合法</li>
+</ul>
+<p>子 session 已经开始运行之后，前台等待拿到的结果是失败：<code>tool_result</code> 是错误。子 session 被取消的时候，<code>tool_result</code> 里会带上取消说明。正文是空的时候，系统会使用一句取消摘要。这句摘要里有工具调用次数，也有轮次。</p>
+<p><code>background</code> 使用默认值 true 的时候，或者前台等待满 600 秒、随后改为后台的时候，子 session 的结束结果不会从原来那次 tool call 里返回。父 session 处于空闲，并且下面的条件同时成立，会自动给父 session 新开一轮。这一轮把完成说明当作输入交给 L2。正文是子 session 最后一段助手文本。文本是空的时候，使用前面那句带有工具调用次数和轮次的摘要。控制这项行为的配置是 <code>features.auto_wake</code>，默认值是打开。</p>
+<p>自动唤醒要同时满足这些条件：</p>
+<ul>
+<li>子 session 是在后台结束的。前台先等待了 600 秒，然后才把这次调用改为后台的，子 session 结束的时候也满足这一条</li>
+<li>子 session 没有被取消</li>
+<li>子 session 没有被 <code>kill_command_or_subagent</code> 结束</li>
+<li>这个结果还没有通过前台等待交给过父 session</li>
+<li>父 session 的命令通道还开着</li>
+<li>当前没有状态为进行中的 goal。状态是已完成或已暂停的时候，这一条成立。还没有 goal 的时候，这一条也成立</li>
+</ul>
+<p>用户的下一条消息先到达的时候，完成说明会附在 reminder 里。这种情况下不会再另开一轮。goal 的状态是进行中的时候，这条 reminder 也不会附上。</p>
+<table>
+<thead>
+<tr>
+<th>goal 的状态</th>
+<th>子 session 的自动唤醒</th>
+<th>子 session 的 reminder</th>
+<th>终端命令的完成通知</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>进行中</td>
+<td>不会自动唤醒</td>
+<td>不会附上</td>
+<td>不会被合成新的一轮</td>
+</tr>
+<tr>
+<td>已完成</td>
+<td>可以自动唤醒</td>
+<td>可以附上</td>
+<td>不会被合成新的一轮</td>
+</tr>
+<tr>
+<td>已暂停</td>
+<td>可以自动唤醒</td>
+<td>可以附上</td>
+<td>session 空闲，并且 auto-wake 打开的时候，会合成一轮</td>
+</tr>
+<tr>
+<td>没有 goal</td>
+<td>可以自动唤醒</td>
+<td>可以附上</td>
+<td>session 空闲，并且 auto-wake 打开的时候，会合成一轮</td>
+</tr>
+</tbody>
+</table>
+<p>读取子 session 的输出，使用 <code>get_command_or_subagent_output</code>。等待子 session 结束，使用 <code>wait_commands_or_subagents</code>。后台终端进程也使用这两个工具。<code>get_command_or_subagent_output</code> 的 <code>timeout_ms</code> 大于 0 的时候，才会等待。这个参数不填的时候，只返回当前快照。写成 0 的时候，也只返回当前快照。要结束一个子 session，调用 <code>kill_command_or_subagent</code>。调用之后，这个子 session 当前的 L2 会被取消，它自己启动的后台终端进程也会被结束。</p>
+
+
+</div>
+<div class="clear"></div>
+<div id="blog_post_info_block" role="contentinfo" class="post-meta-container">
+    <div id="blog_post_info"></div>
+    <div class="clear"></div>
+    <div id="post_next_prev"></div>
+</div>
+            </div>
+            <div class="postDesc">posted @ 
+<span id="post-date" data-last-update-days="29.664583333333333" data-date-updated="2026-09-24 13:51">2026-08-25 21:54</span>&nbsp;
+<a href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>&nbsp;
+阅读(<span id="post_view_count">63</span>)&nbsp;
+评论(<span id="post_comment_count">0</span>)&nbsp;
+&nbsp;
+<a href="javascript:void(0)" onclick="AddToWz(22685061);return false;">收藏</a>&nbsp;
+<a href="https://report.cnblogs.com?targetLink=https%3A%2F%2Fwww.cnblogs.com%2Ftokamak9000%2Fp%2F22685061&targetId=22685061&targetType=0" target="_blank">举报</a>
+</div>
+        </div>
+	    
+	    
+    </div><!--end: topics 文章、评论容器-->
+</div>
+<script>
+    var cb_entryId = 22685061, cb_entryCreatedDate = '2026-08-25 21:54', cb_postType = 1, cb_postTitle = 'Grok Build 是如何工作的（四）：工具表的决定和 sub agents 调度';
+    var allowComments = true, cb_blogId = 861162, cb_blogApp = 'tokamak9000', cb_blogUserGuid = 'a9af3242-c6d8-49e7-5ccf-08de4221c19a';
+    mermaidRender.render()
+    markdown_highlight()
+    zoomManager.apply("#cnblogs_post_body img:not(.code_img_closed):not(.code_img_opened)");    
+</script>
+<a id="!comments"></a>
+<div id="blog-comments-placeholder"></div>
+<div id="comment_form" class="commentform">
+    <a name="commentform"></a>
+    <div id="divCommentShow"></div>
+    <div id="comment_nav">
+        <div class="comment-nav-right">
+            <span id="span_refresh_tips"></span><a href="#" onclick="return RefreshPage();">刷新页面</a><a href="#top">返回顶部</a>
+        </div>
+    </div>
+    <div id="comment_form_container"></div>
+    <div class="ad_text_commentbox" id="ad_text_under_commentbox"></div>
+        <div id="cnblogs_ch"></div>
+    <div id="opt_under_post"></div>
+    <div id="under_post_card1"></div>
+    <div id="related_posts_card"></div>
+    <div id="under_post_card2"></div>
+    <div id="HistoryToday" class="under-post-card below-post-card"></div>
+    <script type="text/javascript">
+        var commentManager = new blogCommentManager();
+        commentManager.renderComments(0);
+        fixPostBody();
+        window.footnoteTipManager.generateFootnoteTips();
+
+            window.tocManager.displayDisableTocTips = false;
+            window.tocManager.generateToc();
+            
+            setTimeout(function() { countViews(cb_blogId, cb_entryId); }, 50);
+            
+            deliverT2();
+            deliverC1C2();
+            loadNewsAndKb();
+            
+            LoadPostCategoriesTags(cb_blogId, cb_entryId);
+            
+            LoadPostInfoBlock(cb_blogId, cb_entryId, cb_blogApp, cb_blogUserGuid);
+            GetPrevNextPost(cb_entryId, cb_blogId, cb_entryCreatedDate, cb_postType);
+            loadOptUnderPost();
+            GetHistoryToday(cb_blogId, cb_blogApp, cb_entryCreatedDate);
+                </script>
+</div>
+
+	</div>
+	</div>
+	<div id="sideBar">
+		<div id="sideBarMain">
+			<div id="sidebar_news" class="newsItem">
+    <h3 class="catListTitle">公告</h3>
+<div id="blog-news" class="sidebar-news">
+    <div id="sidebar_news_container">
+    </div>
+</div>
+<script>loadBlogNews();</script>
+
+
+</div>
+			<div id="blog-calendar" style="display:none"></div><script>loadBlogDefaultCalendar();</script>			
+			<div id="leftcontentcontainer">
+				<div id="blog-sidecolumn"></div>
+					<script>loadBlogSideColumn()</script>
+			</div>			
+		</div>
+	</div>
+	<div class="clear"></div>
+	</div>
+	<div class="clear"></div>
+	<div id="footer">
+		<a href="https://www.cnblogs.com/" id="footer_site_link" class="footer-brand">博客园</a>
+<span class="footer-copyright"> &nbsp;&copy;&nbsp; 2004-2026</span>
+<br /><span class="footer-icp">
+    <a target="_blank" href="http://www.beian.gov.cn/portal/registerSystemInfo?recordcode=33010602011771"><img src="//assets.cnblogs.com/images/ghs.png" />浙公网安备 33010602011771号</a>
+    <a href="https://beian.miit.gov.cn" target="_blank">浙ICP备2021040463号-3</a>
+</span>
+
+
+
+	</div>
+</div>
+
+
+
+    <div id="page_end_html">
+        <script src="https://cdn.cnblogs.com/awescnb/index.js"></script>
+<script>
+  const opts = {
+  }
+  $.awesCnb(opts)
+</script>
+    </div>
+
+    <input type="hidden" id="antiforgery_token" value="CfDJ8Pn9bUKjiU5Il6bOWcQWpk0UnNUN9LIpfaN862ZAK0xK8lgEwEMjbq4oHfmJtnF7FSRVjWW8gSl4fZT48-Rrr-0EtQEsdpFVbCFM5wD2J05jRgyMKzLlvJW5HYwZm81Sv9woM7WgIEaShE5gu9KBYKw" />
+    <script defer src="https://hm.baidu.com/hm.js?866c9be12d4a814454792b1fd0fed295"></script>
+<script defer src="https://lf1-cdn-tos.bytegoofy.com/goofy/ttzz/push.js?32d945448dd797af605da9156763de3dc11c9886368d0f917d6388e4fcf5542030632485602430134f60bc55ca391050b680e2741bf7233a8f1da9902314a3fa" id="ttzz"></script>
+</body>
+</html>

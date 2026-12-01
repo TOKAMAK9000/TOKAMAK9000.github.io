@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />            
+    <meta http-equiv="Cache-Control" content="no-transform" />
+    <meta http-equiv="Cache-Control" content="no-siteapp" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="referrer" content="origin-when-cross-origin" />
+    <title>Grok Build 是如何工作的（三）：compact 与会话减负 - tokamak9000 - 博客园</title>
+    
+    <meta name="description" content="阅读顺序：四份历史数据 → 四类减负机制 → 摘要 compact 的 two-pass → compaction mode → 时间线与速查。 术语： 词 含义 soft-trim 超长 tool 正文保留文首 &#x2B; 分隔标记 &#x2B; 文尾，中间删除 hard-clear tool 正文整段换成固定占位" />    
+    <meta property="og:description" content="阅读顺序：四份历史数据 → 四类减负机制 → 摘要 compact 的 two-pass → compaction mode → 时间线与速查。 术语： 词 含义 soft-trim 超长 tool 正文保留文首 &#x2B; 分隔标记 &#x2B; 文尾，中间删除 hard-clear tool 正文整段换成固定占位" />
+    <meta property="og:image" content="https://img2024.cnblogs.com/blog/3756839/202608/3756839-20260805225848299-1664078333.png" />
+    <meta property="bytedance:published_time" content="2026-08-05T22:59:10+08:00" />
+    
+    <link rel="stylesheet" href="/css/blog-common.min.css?v=6O_Ku8w_jYd3yw2BX9ElmxGv25AYbAQ-F6ZeOeZfxYc" />
+    
+    <link id="highlighter-theme-cnblogs" type="text/css" rel="stylesheet" href="/css/hljs/cnblogs.css?v=5J1NDtbnnIr2Rc2SdhEMlMxD4l9Eydj88B31E7_NhS4" />
+    <link type="text/css" rel="stylesheet" href="https://www.cnblogs.com/tokamak9000/custom.css?v=Hu/UAswMYr7NqEdo2WWoymEl6F0=" />
+    
+    <link id="mobile-style" media="only screen and (max-width: 767px)" type="text/css" rel="stylesheet" href="/css/mobile-common.min.css?v=a5tjm35tHR3Bq88JZf8V-jiXDhgs5wg823qWgRI6uRY" />
+    
+    <link id="favicon" rel="icon" type="image/x-icon" sizes="32x32" href="https://assets.cnblogs.com/favicon_v3_3.ico" />
+    <link id="favicon_svg" rel="icon" type="image/svg+xml" href="https://assets.cnblogs.com/favicon_v3_3.svg" />
+    <link rel="apple-touch-icon" href="https://assets.cnblogs.com/apple-touch-icon.png?v=2" />
+    <link rel="canonical" href="https://www.cnblogs.com/tokamak9000/p/22259281" />
+    <link type="application/rss+xml" rel="alternate" href="https://www.cnblogs.com/tokamak9000/rss" />
+    <link type="application/rsd+xml" rel="EditURI" href="https://www.cnblogs.com/tokamak9000/rsd.xml" />
+    <link type="application/wlwmanifest+xml" rel="wlwmanifest" href="https://www.cnblogs.com/tokamak9000/wlwmanifest.xml" />
+    
+    <script type="application/ld&#x2B;json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BlogPosting",
+      "@id": "https://www.cnblogs.com/tokamak9000/p/22259281",
+      "headline": "Grok Build 是如何工作的（三）：compact 与会话减负",
+      "description": "阅读顺序：四份历史数据 → 四类减负机制 → 摘要 compact 的 two-pass → compaction mode → 时间线与速查。 术语： 词 含义 soft-trim 超长 tool 正文保留文首 &#x2B; 分隔标记 &#x2B; 文尾，中间删除 hard-clear tool 正文整段换成固定占位",
+      "image": [
+        
+      ],
+      "author": {
+        "@type": "Person",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "url": "https://www.cnblogs.com/tokamak9000/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.cnblogs.com/",
+        "name": "博客园",
+        "url": "https://www.cnblogs.com/"
+      },
+      "datePublished": "2026-08-05T22:59:00.0000000&#x2B;08:00",
+      "dateModified": "2026-08-05T22:59:00.0000000&#x2B;08:00",
+      "wordCount": "8754",
+      "isPartOf": {
+        "@type": "Blog",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://www.cnblogs.com/",
+          "name": "博客园"
+        }
+      }
+    }
+    </script>
+
+    <script>
+        var currentBlogId = 861162;
+        var currentBlogApp = 'tokamak9000';
+        var isLogined = false;
+        var isBlogOwner = false;
+        window.isCorp = false;
+        window.skinName = 'Custom';
+        var visitorUserId = '';
+        window.hasCustomScript = true;
+        window.cb_enable_mathjax = true;
+        window.mathEngine = 1;
+        window.codeHighlightEngine = 1;
+        window.enableCodeLineNumber = false;
+        window.codeHighlightTheme = 'cnblogs';
+        window.darkModeCodeHighlightTheme = 'vs2015';
+        window.isDarkCodeHighlightTheme = false;
+        window.isDarkModeCodeHighlightThemeDark = true;
+        window.isDisableCodeHighlighter = false;
+        window.enableCodeThemeTypeFollowSystem = false;
+        window.enableMacStyleCodeBlock = false;        
+    </script>
+        <script>
+            window.currentPostId = 22259281;
+            window.currentPostDateAdded = '2026-08-05 22:59';
+        </script>
+    <script src="https://assets.cnblogs.com/scripts/jquery-3.3.1.min.js"></script>
+    <script src="https://cdn-www.cnblogs.com/js/blog-common.min.js?v=ICCA_82J6NfMU-3JTCh6-1NhQ2YPWoKm1fSdhz6OM9A"></script>
+        <script>updateCustomBlogReferrer();</script>
+    
+</head>
+<body class="skin-custom has-navbar mathjax3">
+    <a name="top"></a>
+    <div id="top_nav" class="navbar forpc">
+        <nav id="nav_main" class="navbar-main">
+            <ul id="nav_left" class="navbar-list navbar-left">
+                <li class="navbar-branding">
+                    <a href="https://www.cnblogs.com/" title="开发者的网上家园" role="banner">
+                        <img src="//assets.cnblogs.com/logo.svg" alt="博客园logo" />
+                    </a>
+                </li>
+                <li><a href="https://cnblogs.vip/">会员</a></li>
+                <li><a href="https://cnblogs.vip/store">周边</a></li>
+                <li><a href="https://news.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-news')">新闻</a></li>
+                <li><a href="https://q.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-q')">博问</a></li>
+                <li><a href="https://ing.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-ing')">闪存</a></li>                
+                <li><a href="https://www.cnblogs.com/cmt/p/19316348">赞助商</a></li>
+                <li><a href="https://chat2db-ai.com/" target="_blank">Chat2DB</a></li>
+            </ul>
+            <ul id="nav_right" class="navbar-list navbar-right">
+                <li>
+                    <form id="zzk_search" class="navbar-search dropdown" action="https://zzk.cnblogs.com/s" method="get" role="search">
+                        <input name="w" id="zzk_search_input" placeholder="代码改变世界" type="search" tabindex="3" autocomplete="off" />
+                        <button id="zzk_search_button" onclick="window.navbarSearchManager.triggerActiveOption()">
+                            <img id="search_icon" class="focus-hidden" src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                            <img class="hidden focus-visible" src="//assets.cnblogs.com/icons/enter.svg" alt="搜索" />
+                        </button>
+                        <ul id="navbar_search_options" class="dropdown-menu quick-search-menu">
+                            <li tabindex="0" class="active" onclick="zzkSearch(event, document.getElementById('zzk_search_input').value)">
+                                <div class="keyword-wrapper">
+                                    <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                    <div class="keyword"></div>
+                                </div>
+                                <span class="search-area">所有博客</span>
+                            </li>
+                                    <li tabindex="1" onclick="zzkBlogSearch(event, 'tokamak9000', document.getElementById('zzk_search_input').value)">
+                                        <div class="keyword-wrapper">
+                                            <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                            <div class="keyword"></div>
+                                        </div>
+                                        <span class="search-area">当前博客</span>
+                                    </li>
+                        </ul>
+                    </form>
+                </li>
+                <li id="navbar_login_status" class="navbar-list">
+                    <a class="navbar-user-info navbar-blog" href="https://i.cnblogs.com/EditPosts.aspx?opt=1" alt="写随笔" title="写随笔">
+                        <img id="new_post_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/newpost.svg" alt="写随笔" />
+                    </a>
+                    <a id="navblog-myblog-icon" class="navbar-user-info navbar-blog" href="https://www.cnblogs.com/my" alt="我的博客" title="我的博客">
+                        <img id="myblog_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/myblog.svg" alt="我的博客" />
+                    </a>
+                    <a class="navbar-user-info navbar-message navbar-icon-wrapper" href="https://msg.cnblogs.com/" alt="短消息" title="短消息">
+                        <img id="msg_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/message.svg" alt="短消息" />
+                        <span id="msg_count" style="display: none"></span>
+                    </a>
+                    <a id="navbar_lite_mode_indicator" data-current-page="blog" style="display: none" href="javascript:void(0)" alt="简洁模式" title="简洁模式启用，您在访问他人博客时会使用简洁款皮肤展示">
+                        <img class="navbar-icon" src="//assets.cnblogs.com/icons/lite-mode-on.svg" alt="简洁模式" />
+                    </a>
+                    <div id="user_info" class="navbar-user-info dropdown">
+                        <a class="dropdown-button" href="https://home.cnblogs.com/">
+                            <img id="user_icon" class="navbar-avatar" src="//assets.cnblogs.com/icons/avatar-default.svg" alt="用户头像" />
+                        </a>
+                        <div class="dropdown-menu">
+                            <a id="navblog-myblog-text" href="https://www.cnblogs.com/my">我的博客</a>
+                            <a href="https://home.cnblogs.com/">我的园子</a>
+                            <a href="https://account.cnblogs.com/settings/account">账号设置</a>
+                            <a href="https://vip.cnblogs.com/my">会员中心</a>
+                            <a href="javascript:void(0)" id="navbar_lite_mode_toggle" title="简洁模式会使用简洁款皮肤显示所有博客">
+    简洁模式 <span id="navbar_lite_mode_spinner" class="hide">...</span>
+</a>
+
+                            <a href="javascript:void(0)" onclick="account.logout();">退出登录</a>
+                        </div>
+                    </div>
+                    <a class="navbar-anonymous" href="https://account.cnblogs.com/signup">注册</a>
+                    <a class="navbar-anonymous" href="javascript:void(0);" onclick="account.login()">登录</a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+
+    <div id="page_begin_html">
+        <div id="loading"><div class="loader-inner"></div></div>
+    </div>
+
+    <div id="home">
+<div id="header">
+	<div id="blogTitle">
+        <a id="lnkBlogLogo" href="https://www.cnblogs.com/tokamak9000/"><img id="blogLogo" src="/skins/custom/images/logo.gif" alt="返回主页" /></a>		
+		
+
+<h1><a id="Header1_HeaderTitle" class="headermaintitle HeaderMainTitle" href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>
+</h1>
+<h2></h2>
+
+
+
+
+		
+	</div>
+	<div id="navigator">
+		
+<ul id="navList">
+<li><a id="blog_nav_sitehome" class="menu" href="https://www.cnblogs.com/">
+博客园</a>
+</li>
+<li>
+<a id="blog_nav_myhome" class="menu" href="https://www.cnblogs.com/tokamak9000/">
+首页</a>
+</li>
+<li>
+
+<a id="blog_nav_newpost" class="menu" href="https://i.cnblogs.com/EditPosts.aspx?opt=1">
+新随笔</a>
+</li>
+<li>
+<a id="blog_nav_contact" class="menu" href="https://msg.cnblogs.com/send/tokamak9000">
+联系</a></li>
+<li>
+<a id="blog_nav_rss" class="menu" href="javascript:void(0)" data-rss="https://www.cnblogs.com/tokamak9000/rss/">
+订阅</a>
+<!--<partial name="./Shared/_XmlLink.cshtml" model="Model" /></li>--></li>
+<li>
+<a id="blog_nav_admin" class="menu" href="https://i.cnblogs.com/">
+管理</a>
+</li>
+</ul>
+
+
+		<div class="blogStats">
+			<div id="blog_stats_place_holder"><script>loadBlogStats();</script></div>
+		</div>
+	</div>
+</div>
+<div id="main">
+	<div id="mainContent">
+	<div class="forFlow">
+		<div id="post_detail">
+    
+    <div id="topics">
+        <div class="post">
+            <h1 class = "postTitle">
+                <a id="cb_post_title_url" class="postTitle2 vertical-middle" href="https://www.cnblogs.com/tokamak9000/p/22259281" title="发布于 2026-08-05 22:59">
+    
+
+    <span role="heading" aria-level="2">Grok Build 是如何工作的（三）：compact 与会话减负</span>
+    
+
+</a>
+
+            </h1>
+            <div class="clear"></div>
+            <div class="postBody">
+                <div id="cnblogs_post_body" class="blogpost-body cnblogs-markdown">
+<p>阅读顺序：四份历史数据 → 四类减负机制 → 摘要 compact 的 two-pass → compaction mode → 时间线与速查。</p>
+<p>术语：</p>
+<table>
+<thead>
+<tr>
+<th>词</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>soft-trim</td>
+<td>超长 tool 正文保留文首 + 分隔标记 + 文尾，中间删除</td>
+</tr>
+<tr>
+<td>hard-clear</td>
+<td>tool 正文整段换成固定占位句（如 <code>[Tool result omitted — too old]</code>）</td>
+</tr>
+<tr>
+<td>请求体</td>
+<td>序列化后发往模型服务的 HTTP 载荷（含对话、tools、参数等）及其字节体积</td>
+</tr>
+<tr>
+<td>请求副本</td>
+<td>组装当次请求时，从内存对话历史 clone 出的条目列表；可只改这份 clone，不改内存真值</td>
+</tr>
+</tbody>
+</table>
+<h2 id="1-四份与会话历史相关的数据">1. 四份与会话历史相关的数据</h2>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>是什么</th>
+<th>用途与更新方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>内存对话历史</td>
+<td>ChatState 中的 <code>conversation</code></td>
+<td>运行时真值。L2/L3 写入与读取。组装模型请求时从这里复制。可被摘要替换为更短的当前历史</td>
+</tr>
+<tr>
+<td><code>chat_history</code></td>
+<td>磁盘上的对话列表文件</td>
+<td>内存历史的镜像：追加则 persist；整表变化则 replace。无独立裁剪逻辑</td>
+</tr>
+<tr>
+<td><code>updates.jsonl</code></td>
+<td>按时间追加的过程日志</td>
+<td>与内存历史、<code>chat_history</code> 独立维护。供 replay、搜索索引等。内存历史变短或变摘要时，不要求本文件改写成同一列表</td>
+</tr>
+<tr>
+<td>请求副本</td>
+<td>当次调用用的条目 clone</td>
+<td>从内存历史复制；随本次请求结束丢弃。模型在当次调用中只看见经 backend 映射后的这份列表</td>
+</tr>
+</tbody>
+</table>
+<p><code>chat_history</code> 与内存历史：逻辑上同一份当前对话列表（磁盘 / 内存）。落盘可异步，崩溃瞬间磁盘可能略落后于内存。</p>
+<p><code>updates.jsonl</code> 与前两者：前两者是当前对话列表；<code>updates.jsonl</code> 是过程中按时间记过的更新。</p>
+<p>本节只定义数据位置。对它们做 soft-trim、hard-clear、去图、摘要替换的规则见下一节。</p>
+<h2 id="2-四类减负机制">2. 四类减负机制</h2>
+<table>
+<thead>
+<tr>
+<th>机制</th>
+<th>是否称 compact</th>
+<th>是否调摘要模型</th>
+<th>改谁</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>请求副本 tool 裁剪</td>
+<td>否</td>
+<td>否</td>
+<td>仅请求副本</td>
+</tr>
+<tr>
+<td>内存 hard-clear</td>
+<td>否</td>
+<td>否</td>
+<td>内存历史，并同步 <code>chat_history</code></td>
+</tr>
+<tr>
+<td>请求体体积控制（旧图）</td>
+<td>否</td>
+<td>否</td>
+<td>仅请求副本</td>
+</tr>
+<tr>
+<td>摘要 compact</td>
+<td>是（<code>/compact</code>、auto-compact、超窗等）</td>
+<td>通常是</td>
+<td>内存历史，并同步 <code>chat_history</code></td>
+</tr>
+</tbody>
+</table>
+<h4 id="请求副本-tool-裁剪">请求副本 tool 裁剪</h4>
+<ul>
+<li><strong>何时</strong>：每次组装请求时，若 <code>total_tokens &gt; context_window / 2</code>。</li>
+<li><strong>做什么</strong>：在请求副本上按 tool 所属 turn 龄期（从尾向前数 User）处理 tool result。默认：最近 3 个 turn 不动；中等龄且正文超过约 4000 字 → soft-trim（文首/文尾各约 1500）；龄期 ≥ 约 10 → hard-clear。</li>
+<li><strong>不做什么</strong>：不改内存历史、<code>chat_history</code>、<code>updates.jsonl</code>。不调用摘要模型。</li>
+</ul>
+<h4 id="内存-hard-clear">内存 hard-clear</h4>
+<ul>
+<li><strong>何时</strong>：每次用户消息写入内存历史之后。与是否过半窗、是否 auto-compact 无关。</li>
+<li><strong>做什么</strong>：对龄期 ≥ 约 10 个真实 user turn 的 tool result，在内存历史上 hard-clear，并同步 <code>chat_history</code>。只 hard-clear，不做 soft-trim。合成 user（如 system-reminder）对龄期的影响由实现校正。</li>
+<li><strong>目的</strong>：限制长 session 进程内存。</li>
+<li><strong>不做什么</strong>：不改 <code>updates.jsonl</code> 已写原文。不把整段对话换成摘要。</li>
+</ul>
+<h4 id="请求体体积控制旧图">请求体体积控制（旧图）</h4>
+<ul>
+<li><strong>何时</strong>：组装请求时，对话序列化体积接近代理/服务上限（实现上约 50MB 硬顶下留余量触发）。</li>
+<li><strong>做什么</strong>：在请求副本上移除较早 inline 图，换成说明文字。</li>
+<li><strong>不做什么</strong>：不改内存历史。与“token 过半窗才做 tool 裁剪”的条件相互独立。模型调用层若仍收到 413，还可能再剥图重试（发送路径，不改内存历史策略）。</li>
+</ul>
+<h4 id="摘要-compact">摘要 compact</h4>
+<ul>
+<li><strong>目的</strong>：用摘要替换内存历史中的当前对话列表，降低后续上下文占用。</li>
+<li><strong>触发</strong>（并列入口，共用内核）：
+<ul>
+<li>用户 <code>/compact</code></li>
+<li>auto-compact：估算用量 ≥ 配置百分比（代码侧常见约 80%–85%，可配置、可按模型与托管覆盖）</li>
+<li>超窗 / 溢出预检 / 部分换模型导致窗口变小等恢复路径</li>
+</ul>
+</li>
+<li><strong>成功后</strong>：内存历史变为摘要后结构，<code>chat_history</code> 同步。可写 checkpoint，供 rewind 跨压缩点。<code>updates.jsonl</code> 不因此被改写成与内存历史同一列表。</li>
+<li><strong>与请求副本 tool 裁剪的阈值</strong>：tool 裁剪在 token 过半窗时作用于请求副本；auto-compact 使用单独的百分比阈值（常见约 80%–85%）。两套条件，分别触发。</li>
+</ul>
+<h2 id="3-摘要-compact-内核single-pass-与-two-pass">3. 摘要 compact 内核：single-pass 与 two-pass</h2>
+<pre><code>触发：  /compact  或  auto-compact / 超窗等
+              \          /
+               \        /
+            compact 内核
+                 │
+    two-pass 开启且 NOTE₁ 有效 → Pass 2
+    否则 → single-pass（一轮摘要）
+                 │
+         写回内存历史（同步 chat_history）
+                 │
+         按 compaction mode 附加回捞说明（可选）
+</code></pre>
+<p>切片与摘要的输入来自内存历史快照。请求副本与 <code>updates.jsonl</code> 全量不是该 split 的输入。</p>
+<h4 id="single-pass">single-pass</h4>
+<p>一次调用摘要模型（或等价路径），把当前需压缩的历史压成摘要，写回内存历史。无前置缓存时走这条；two-pass 失败或关闭时也回退到这里。</p>
+<h4 id="two-pass">two-pass</h4>
+<p>摘要 compact 内核内部的可选执行方式：用两轮摘要代替一轮。开关关闭则始终 single-pass。触发入口仍只有 <code>/compact</code>、auto-compact、超窗等。</p>
+<p>Pass 1 在后台摘要历史前缀；Pass 2 在正式 compact 时用该前缀摘要加上较短尾部再摘要，从而缩短主路径上单次摘要的输入长度与等待时间。</p>
+<table>
+<thead>
+<tr>
+<th>步骤</th>
+<th>名称</th>
+<th>何时</th>
+<th>输入</th>
+<th>输出</th>
+<th>是否改内存历史</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pass 1</td>
+<td>prefire</td>
+<td>用量 ≥ auto-compact 阈值 − 提前量（默认提前约 10 个百分点）；后台</td>
+<td>内存历史快照按 token 重量切开后的前缀（默认约前 95%；不拆开 tool_call 与对应 tool_result）</td>
+<td>NOTE₁：前缀摘要文本 + 前缀指纹</td>
+<td>否</td>
+</tr>
+<tr>
+<td>Pass 2</td>
+<td>正式 compact</td>
+<td>已进入 compact 内核，且 NOTE₁ 仍有效</td>
+<td>NOTE₁ + 仍较新的尾部（默认约后 5%）</td>
+<td>最终摘要，写回内存历史</td>
+<td>是</td>
+</tr>
+</tbody>
+</table>
+<p><strong>NOTE₁</strong>：Pass 1 缓存的前缀摘要文本，附带前缀指纹。前缀因 edit / rewind / 分支等变化导致指纹不匹配时，NOTE₁ 作废，改走 single-pass。</p>
+<p><strong>Pass 1 其它退出</strong>：对话过短、切开结果空、摘要调用失败、空 NOTE₁、开关关闭 → 不产生可用缓存。</p>
+<p><strong>何时跑</strong></p>
+<ul>
+<li>Pass 1：two-pass 开启，且用量 ≥ auto-compact 阈值 − 提前量。后台写 NOTE₁，不改内存历史。</li>
+<li>Pass 2：已进入 compact 内核，且 NOTE₁ 仍有效；否则 single-pass。<code>/compact</code> 与 auto-compact 都进该内核，故都能用 Pass 2。只有自动用量路径会启动 Pass 1。</li>
+</ul>
+<h2 id="4-compaction-mode摘要-compact-成功之后">4. compaction mode（摘要 compact 成功之后）</h2>
+<p>仅在摘要 compact 已成功写回内存历史与 <code>chat_history</code> 之后生效。决定摘要正文外是否附带“compact 前细节可从某路径读取”。不改变请求副本 tool 裁剪、内存 hard-clear、请求体去图的行为；也不取消“当前历史已被摘要替换”的结果。</p>
+<table>
+<thead>
+<tr>
+<th>mode</th>
+<th>摘要外附加</th>
+<th>回捞对象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>summary</code></td>
+<td>无路径</td>
+<td>仅摘要本身</td>
+</tr>
+<tr>
+<td><code>transcript</code></td>
+<td>指向 <code>updates.jsonl</code></td>
+<td>读过程日志拿 compact 前原文</td>
+</tr>
+<tr>
+<td><code>segments</code></td>
+<td>指向 session 下 <code>compaction/</code></td>
+<td>读该次 compact 时另写的 markdown 分段（见下）</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>segments</code> 模式落盘内容</strong></p>
+<p>路径在 session 目录下的 <code>compaction/</code>（与 <code>chat_history</code>、<code>updates.jsonl</code> 并列）。</p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INDEX.md</code></td>
+<td>目录表。每成功 compact 一次追加一行：段号、文件名、turn 数、约略字节、关键词。供先扫目录再打开具体段</td>
+</tr>
+<tr>
+<td><code>segment_NNN.md</code>（如 <code>segment_007.md</code>）</td>
+<td>这一次 compact 从内存历史切出去、即将被摘要替换掉的那一段对话，渲染成可读 markdown</td>
+</tr>
+</tbody>
+</table>
+<p>单个 <code>segment_NNN.md</code> 大致结构：</p>
+<ol>
+<li><strong>Segment metadata</strong>：段号、条目数、时间戳</li>
+<li><strong>Turn statistics</strong>：角色计数、用过的 tool 名与次数、工具参数里出现过的路径、tool 错误数、末条 assistant 摘录等</li>
+<li><strong>Summary</strong>：本次 compact 生成的摘要正文（与写回内存历史的摘要同次产物）</li>
+<li><strong>对话正文区</strong>（详略由 <code>compaction_detail</code> 配置，默认 verbose）：
+<ul>
+<li><code>verbose</code>：按条列出 Human / Assistant / Function 等，含正文、tool 名与参数、tool 返回全文（单文件有约 512KB 截断上限）</li>
+<li><code>balanced</code> / <code>minimal</code> / <code>none</code>：参数与返回逐渐缩短，直至只有统计+摘要、无逐条正文</li>
+</ul>
+</li>
+</ol>
+<p>segments 回捞的是 compact 时专门导出的段落快照（统计 + 可选全文）。读的不是 <code>updates.jsonl</code> 事件流，也不是已经变成摘要后的 <code>chat_history</code>。</p>
+<p>配置解析顺序通常为：环境变量 → 用户配置 → 托管 <code>managed_config</code> 的 <code>[features].compaction_mode</code> → 代码枚举缺省。</p>
+<ul>
+<li>代码枚举缺省：<code>summary</code>。</li>
+<li>托管 features 可设为 <code>segments</code> 或 <code>transcript</code>。未设用户覆盖时，以托管与解析结果为准。</li>
+</ul>
+<p>组装当次请求时仍只发送请求副本。<code>updates.jsonl</code> 或 <code>segment_*.md</code> 全文不会自动并进请求；需模型在后续 tool 轮次按摘要中的路径自行读取。</p>
+<h2 id="5-同一次-turn-内的相对顺序">5. 同一次 turn 内的相对顺序</h2>
+<p>下列步骤不必每步都发生：</p>
+<ol>
+<li>L2 将用户消息写入内存历史 → 内存 hard-clear（可能）→ 同步 <code>chat_history</code>；事件可追加 <code>updates.jsonl</code>。</li>
+<li>主模型调用前：若 two-pass 开启且用量达到 prefire 水位 → 可后台 Pass 1。若达到 auto-compact 阈值（或 force 等）→ 摘要 compact（Pass 2 或 single-pass）→ 按 compaction mode 附加说明。</li>
+<li>组装请求：内存历史 → 请求副本；体积过大 → 请求体体积控制去旧图；token 过半窗 → 请求副本 tool 裁剪；可选仅本请求的 memory reminder。</li>
+<li>发出请求体；413 等可在发送路径再剥图。</li>
+<li>调用失败且判定上下文超限，或工具输出使估算 token 顶破整窗（preflight）→ 可再做摘要 compact，然后重新组装请求副本再调用。</li>
+<li>成功路径：结果写回内存历史（同步 <code>chat_history</code>）。</li>
+</ol>
+<h2 id="6-机制对照速查">6. 机制对照（速查）</h2>
+<table>
+<thead>
+<tr>
+<th>条件</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>token &gt; 窗 / 2</td>
+<td>请求副本 tool 裁剪</td>
+</tr>
+<tr>
+<td>每次 push user，tool 够老</td>
+<td>内存 hard-clear（同步 <code>chat_history</code>）</td>
+</tr>
+<tr>
+<td>请求体字节接近上限</td>
+<td>请求副本上去掉较早 inline 图</td>
+</tr>
+<tr>
+<td>用量 ≥ auto 阈值 / 超窗 / <code>/compact</code></td>
+<td>摘要 compact 替换内存历史</td>
+</tr>
+<tr>
+<td>two-pass 开且近阈值</td>
+<td>后台 Pass 1 → NOTE₁</td>
+</tr>
+<tr>
+<td>已进 compact 内核且 NOTE₁ 有效</td>
+<td>Pass 2；否则 single-pass</td>
+</tr>
+<tr>
+<td>摘要 compact 成功后的 mode</td>
+<td>是否写回捞路径 / 是否写 <code>compaction/</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>请求副本 tool 裁剪</th>
+<th>内存 hard-clear</th>
+<th>请求体去图</th>
+<th>摘要 compact</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>内存历史</td>
+<td>不改</td>
+<td>hard-clear tool</td>
+<td>不改</td>
+<td>换成摘要</td>
+</tr>
+<tr>
+<td><code>chat_history</code></td>
+<td>不改</td>
+<td>随内存历史</td>
+<td>不改</td>
+<td>随内存历史</td>
+</tr>
+<tr>
+<td><code>updates.jsonl</code></td>
+<td>不改</td>
+<td>不改已写正文</td>
+<td>不改</td>
+<td>不整表替换；<code>transcript</code> 可指向它</td>
+</tr>
+<tr>
+<td>请求副本</td>
+<td>soft-trim / hard-clear</td>
+<td>起点可能已是 hard-clear 后内容</td>
+<td>去旧图</td>
+<td>不单独跑；clone 自 compact 后的内存历史</td>
+</tr>
+</tbody>
+</table>
+<p><img src="https://img2024.cnblogs.com/blog/3756839/202608/3756839-20260805225848299-1664078333.png" alt="compact-flow" loading="lazy"></p>
+<blockquote>
+<p>作者的邮箱：tokamak9000@163.com。如有问题，欢迎讨论</p>
+</blockquote>
+
+
+</div>
+<div class="clear"></div>
+<div id="blog_post_info_block" role="contentinfo" class="post-meta-container">
+    <div id="blog_post_info"></div>
+    <div class="clear"></div>
+    <div id="post_next_prev"></div>
+</div>
+            </div>
+            <div class="postDesc">posted @ 
+<span id="post-date" data-last-update-days="0" data-date-updated="2026-08-05 22:59">2026-08-05 22:59</span>&nbsp;
+<a href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>&nbsp;
+阅读(<span id="post_view_count">67</span>)&nbsp;
+评论(<span id="post_comment_count">0</span>)&nbsp;
+&nbsp;
+<a href="javascript:void(0)" onclick="AddToWz(22259281);return false;">收藏</a>&nbsp;
+<a href="https://report.cnblogs.com?targetLink=https%3A%2F%2Fwww.cnblogs.com%2Ftokamak9000%2Fp%2F22259281&targetId=22259281&targetType=0" target="_blank">举报</a>
+</div>
+        </div>
+	    
+	    
+    </div><!--end: topics 文章、评论容器-->
+</div>
+<script>
+    var cb_entryId = 22259281, cb_entryCreatedDate = '2026-08-05 22:59', cb_postType = 1, cb_postTitle = 'Grok Build 是如何工作的（三）：compact 与会话减负';
+    var allowComments = true, cb_blogId = 861162, cb_blogApp = 'tokamak9000', cb_blogUserGuid = 'a9af3242-c6d8-49e7-5ccf-08de4221c19a';
+    mermaidRender.render()
+    markdown_highlight()
+    zoomManager.apply("#cnblogs_post_body img:not(.code_img_closed):not(.code_img_opened)");    
+</script>
+<a id="!comments"></a>
+<div id="blog-comments-placeholder"></div>
+<div id="comment_form" class="commentform">
+    <a name="commentform"></a>
+    <div id="divCommentShow"></div>
+    <div id="comment_nav">
+        <div class="comment-nav-right">
+            <span id="span_refresh_tips"></span><a href="#" onclick="return RefreshPage();">刷新页面</a><a href="#top">返回顶部</a>
+        </div>
+    </div>
+    <div id="comment_form_container"></div>
+    <div class="ad_text_commentbox" id="ad_text_under_commentbox"></div>
+        <div id="cnblogs_ch"></div>
+    <div id="opt_under_post"></div>
+    <div id="under_post_card1"></div>
+    <div id="related_posts_card"></div>
+    <div id="under_post_card2"></div>
+    <div id="HistoryToday" class="under-post-card below-post-card"></div>
+    <script type="text/javascript">
+        var commentManager = new blogCommentManager();
+        commentManager.renderComments(0);
+        fixPostBody();
+        window.footnoteTipManager.generateFootnoteTips();
+
+            window.tocManager.displayDisableTocTips = false;
+            window.tocManager.generateToc();
+            
+            setTimeout(function() { countViews(cb_blogId, cb_entryId); }, 50);
+            
+            deliverT2();
+            deliverC1C2();
+            loadNewsAndKb();
+            
+            LoadPostCategoriesTags(cb_blogId, cb_entryId);
+            
+            LoadPostInfoBlock(cb_blogId, cb_entryId, cb_blogApp, cb_blogUserGuid);
+            GetPrevNextPost(cb_entryId, cb_blogId, cb_entryCreatedDate, cb_postType);
+            loadOptUnderPost();
+            GetHistoryToday(cb_blogId, cb_blogApp, cb_entryCreatedDate);
+                </script>
+</div>
+
+	</div>
+	</div>
+	<div id="sideBar">
+		<div id="sideBarMain">
+			<div id="sidebar_news" class="newsItem">
+    <h3 class="catListTitle">公告</h3>
+<div id="blog-news" class="sidebar-news">
+    <div id="sidebar_news_container">
+    </div>
+</div>
+<script>loadBlogNews();</script>
+
+
+</div>
+			<div id="blog-calendar" style="display:none"></div><script>loadBlogDefaultCalendar();</script>			
+			<div id="leftcontentcontainer">
+				<div id="blog-sidecolumn"></div>
+					<script>loadBlogSideColumn()</script>
+			</div>			
+		</div>
+	</div>
+	<div class="clear"></div>
+	</div>
+	<div class="clear"></div>
+	<div id="footer">
+		<a href="https://www.cnblogs.com/" id="footer_site_link" class="footer-brand">博客园</a>
+<span class="footer-copyright"> &nbsp;&copy;&nbsp; 2004-2026</span>
+<br /><span class="footer-icp">
+    <a target="_blank" href="http://www.beian.gov.cn/portal/registerSystemInfo?recordcode=33010602011771"><img src="//assets.cnblogs.com/images/ghs.png" />浙公网安备 33010602011771号</a>
+    <a href="https://beian.miit.gov.cn" target="_blank">浙ICP备2021040463号-3</a>
+</span>
+
+
+
+	</div>
+</div>
+
+
+
+    <div id="page_end_html">
+        <script src="https://cdn.cnblogs.com/awescnb/index.js"></script>
+<script>
+  const opts = {
+  }
+  $.awesCnb(opts)
+</script>
+    </div>
+
+    <input type="hidden" id="antiforgery_token" value="CfDJ8Pn9bUKjiU5Il6bOWcQWpk1yvw5HUazIPZqDFBDSpRs2p6sNSRJH9Q9enLjoFfzsr4sA2_MeUBfkpz87fvudPZkD5epZjeTgbe_s-Qm8Kfg9Q7RLp8dJCIkb2Butk74jirHR1Qx6QedB8NDRc8MmgL0" />
+    <script defer src="https://hm.baidu.com/hm.js?866c9be12d4a814454792b1fd0fed295"></script>
+<script defer src="https://lf1-cdn-tos.bytegoofy.com/goofy/ttzz/push.js?32d945448dd797af605da9156763de3dc11c9886368d0f917d6388e4fcf5542030632485602430134f60bc55ca391050b680e2741bf7233a8f1da9902314a3fa" id="ttzz"></script>
+</body>
+</html>

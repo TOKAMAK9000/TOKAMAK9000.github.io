@@ -1,0 +1,20 @@
+{
+  "name": "tokamak9000-blog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TOKAMAK // PRESS — 100% bespoke Japanese ACG editorial static blog with W3C html-in-canvas WebGL2 engine for tokamak9000",
+  "scripts": {
+    "build": "node src/build.mjs",
+    "serve": "node src/ssg/serve.mjs",
+    "verify:content": "node src/ssg/verify-build.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "markdown-it": "^14.1.0",
+    "playwright-core": "^1.52.0",
+    "shiki": "^3.4.0"
+  }
+}

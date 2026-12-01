@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />            
+    <meta http-equiv="Cache-Control" content="no-transform" />
+    <meta http-equiv="Cache-Control" content="no-siteapp" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="referrer" content="origin-when-cross-origin" />
+    <title>Grok Build 是如何工作的（一）：三层循环 - tokamak9000 - 博客园</title>
+    
+    <meta name="description" content="这是一个系列博客，剖析 Grok Build 是如何工作的。 Copiloted by Grok Build. 关于 Grok Build Grok Build 可能是现在最值得学习的“大而全”开源 Harness（这里说的大而全主要是和 Pi 对立，Pi 不是一个完全开箱即用的 Harness，它" />    
+    <meta property="og:description" content="这是一个系列博客，剖析 Grok Build 是如何工作的。 Copiloted by Grok Build. 关于 Grok Build Grok Build 可能是现在最值得学习的“大而全”开源 Harness（这里说的大而全主要是和 Pi 对立，Pi 不是一个完全开箱即用的 Harness，它" />
+    <meta property="og:image" content="https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204747308-2035941169.jpg" />
+    <meta property="bytedance:published_time" content="2026-08-05T22:55:00+08:00" />
+    
+    <link rel="stylesheet" href="/css/blog-common.min.css?v=6O_Ku8w_jYd3yw2BX9ElmxGv25AYbAQ-F6ZeOeZfxYc" />
+    
+    <link id="highlighter-theme-cnblogs" type="text/css" rel="stylesheet" href="/css/hljs/cnblogs.css?v=5J1NDtbnnIr2Rc2SdhEMlMxD4l9Eydj88B31E7_NhS4" />
+    <link type="text/css" rel="stylesheet" href="https://www.cnblogs.com/tokamak9000/custom.css?v=Hu/UAswMYr7NqEdo2WWoymEl6F0=" />
+    
+    <link id="mobile-style" media="only screen and (max-width: 767px)" type="text/css" rel="stylesheet" href="/css/mobile-common.min.css?v=a5tjm35tHR3Bq88JZf8V-jiXDhgs5wg823qWgRI6uRY" />
+    
+    <link id="favicon" rel="icon" type="image/x-icon" sizes="32x32" href="https://assets.cnblogs.com/favicon_v3_3.ico" />
+    <link id="favicon_svg" rel="icon" type="image/svg+xml" href="https://assets.cnblogs.com/favicon_v3_3.svg" />
+    <link rel="apple-touch-icon" href="https://assets.cnblogs.com/apple-touch-icon.png?v=2" />
+    <link rel="canonical" href="https://www.cnblogs.com/tokamak9000/p/22259180" />
+    <link type="application/rss+xml" rel="alternate" href="https://www.cnblogs.com/tokamak9000/rss" />
+    <link type="application/rsd+xml" rel="EditURI" href="https://www.cnblogs.com/tokamak9000/rsd.xml" />
+    <link type="application/wlwmanifest+xml" rel="wlwmanifest" href="https://www.cnblogs.com/tokamak9000/wlwmanifest.xml" />
+    
+    <script type="application/ld&#x2B;json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BlogPosting",
+      "@id": "https://www.cnblogs.com/tokamak9000/p/22259180",
+      "headline": "Grok Build 是如何工作的（一）：三层循环",
+      "description": "这是一个系列博客，剖析 Grok Build 是如何工作的。 Copiloted by Grok Build. 关于 Grok Build Grok Build 可能是现在最值得学习的“大而全”开源 Harness（这里说的大而全主要是和 Pi 对立，Pi 不是一个完全开箱即用的 Harness，它",
+      "image": [
+        
+      ],
+      "author": {
+        "@type": "Person",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "url": "https://www.cnblogs.com/tokamak9000/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.cnblogs.com/",
+        "name": "博客园",
+        "url": "https://www.cnblogs.com/"
+      },
+      "datePublished": "2026-08-05T22:55:00.0000000&#x2B;08:00",
+      "dateModified": "2026-08-05T22:55:00.0000000&#x2B;08:00",
+      "wordCount": "13101",
+      "isPartOf": {
+        "@type": "Blog",
+        "@id": "https://www.cnblogs.com/tokamak9000/",
+        "name": "tokamak9000",
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://www.cnblogs.com/",
+          "name": "博客园"
+        }
+      }
+    }
+    </script>
+
+    <script>
+        var currentBlogId = 861162;
+        var currentBlogApp = 'tokamak9000';
+        var isLogined = false;
+        var isBlogOwner = false;
+        window.isCorp = false;
+        window.skinName = 'Custom';
+        var visitorUserId = '';
+        window.hasCustomScript = true;
+        window.cb_enable_mathjax = true;
+        window.mathEngine = 1;
+        window.codeHighlightEngine = 1;
+        window.enableCodeLineNumber = false;
+        window.codeHighlightTheme = 'cnblogs';
+        window.darkModeCodeHighlightTheme = 'vs2015';
+        window.isDarkCodeHighlightTheme = false;
+        window.isDarkModeCodeHighlightThemeDark = true;
+        window.isDisableCodeHighlighter = false;
+        window.enableCodeThemeTypeFollowSystem = false;
+        window.enableMacStyleCodeBlock = false;        
+    </script>
+        <script>
+            window.currentPostId = 22259180;
+            window.currentPostDateAdded = '2026-08-05 22:55';
+        </script>
+    <script src="https://assets.cnblogs.com/scripts/jquery-3.3.1.min.js"></script>
+    <script src="https://cdn-www.cnblogs.com/js/blog-common.min.js?v=ICCA_82J6NfMU-3JTCh6-1NhQ2YPWoKm1fSdhz6OM9A"></script>
+        <script>updateCustomBlogReferrer();</script>
+    
+</head>
+<body class="skin-custom has-navbar mathjax3">
+    <a name="top"></a>
+    <div id="top_nav" class="navbar forpc">
+        <nav id="nav_main" class="navbar-main">
+            <ul id="nav_left" class="navbar-list navbar-left">
+                <li class="navbar-branding">
+                    <a href="https://www.cnblogs.com/" title="开发者的网上家园" role="banner">
+                        <img src="//assets.cnblogs.com/logo.svg" alt="博客园logo" />
+                    </a>
+                </li>
+                <li><a href="https://cnblogs.vip/">会员</a></li>
+                <li><a href="https://cnblogs.vip/store">周边</a></li>
+                <li><a href="https://news.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-news')">新闻</a></li>
+                <li><a href="https://q.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-q')">博问</a></li>
+                <li><a href="https://ing.cnblogs.com/" onclick="countClicks('nav', 'skin-navbar-ing')">闪存</a></li>                
+                <li><a href="https://www.cnblogs.com/cmt/p/19316348">赞助商</a></li>
+                <li><a href="https://chat2db-ai.com/" target="_blank">Chat2DB</a></li>
+            </ul>
+            <ul id="nav_right" class="navbar-list navbar-right">
+                <li>
+                    <form id="zzk_search" class="navbar-search dropdown" action="https://zzk.cnblogs.com/s" method="get" role="search">
+                        <input name="w" id="zzk_search_input" placeholder="代码改变世界" type="search" tabindex="3" autocomplete="off" />
+                        <button id="zzk_search_button" onclick="window.navbarSearchManager.triggerActiveOption()">
+                            <img id="search_icon" class="focus-hidden" src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                            <img class="hidden focus-visible" src="//assets.cnblogs.com/icons/enter.svg" alt="搜索" />
+                        </button>
+                        <ul id="navbar_search_options" class="dropdown-menu quick-search-menu">
+                            <li tabindex="0" class="active" onclick="zzkSearch(event, document.getElementById('zzk_search_input').value)">
+                                <div class="keyword-wrapper">
+                                    <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                    <div class="keyword"></div>
+                                </div>
+                                <span class="search-area">所有博客</span>
+                            </li>
+                                    <li tabindex="1" onclick="zzkBlogSearch(event, 'tokamak9000', document.getElementById('zzk_search_input').value)">
+                                        <div class="keyword-wrapper">
+                                            <img src="//assets.cnblogs.com/icons/search.svg" alt="搜索" />
+                                            <div class="keyword"></div>
+                                        </div>
+                                        <span class="search-area">当前博客</span>
+                                    </li>
+                        </ul>
+                    </form>
+                </li>
+                <li id="navbar_login_status" class="navbar-list">
+                    <a class="navbar-user-info navbar-blog" href="https://i.cnblogs.com/EditPosts.aspx?opt=1" alt="写随笔" title="写随笔">
+                        <img id="new_post_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/newpost.svg" alt="写随笔" />
+                    </a>
+                    <a id="navblog-myblog-icon" class="navbar-user-info navbar-blog" href="https://www.cnblogs.com/my" alt="我的博客" title="我的博客">
+                        <img id="myblog_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/myblog.svg" alt="我的博客" />
+                    </a>
+                    <a class="navbar-user-info navbar-message navbar-icon-wrapper" href="https://msg.cnblogs.com/" alt="短消息" title="短消息">
+                        <img id="msg_icon" class="navbar-icon" src="//assets.cnblogs.com/icons/message.svg" alt="短消息" />
+                        <span id="msg_count" style="display: none"></span>
+                    </a>
+                    <a id="navbar_lite_mode_indicator" data-current-page="blog" style="display: none" href="javascript:void(0)" alt="简洁模式" title="简洁模式启用，您在访问他人博客时会使用简洁款皮肤展示">
+                        <img class="navbar-icon" src="//assets.cnblogs.com/icons/lite-mode-on.svg" alt="简洁模式" />
+                    </a>
+                    <div id="user_info" class="navbar-user-info dropdown">
+                        <a class="dropdown-button" href="https://home.cnblogs.com/">
+                            <img id="user_icon" class="navbar-avatar" src="//assets.cnblogs.com/icons/avatar-default.svg" alt="用户头像" />
+                        </a>
+                        <div class="dropdown-menu">
+                            <a id="navblog-myblog-text" href="https://www.cnblogs.com/my">我的博客</a>
+                            <a href="https://home.cnblogs.com/">我的园子</a>
+                            <a href="https://account.cnblogs.com/settings/account">账号设置</a>
+                            <a href="https://vip.cnblogs.com/my">会员中心</a>
+                            <a href="javascript:void(0)" id="navbar_lite_mode_toggle" title="简洁模式会使用简洁款皮肤显示所有博客">
+    简洁模式 <span id="navbar_lite_mode_spinner" class="hide">...</span>
+</a>
+
+                            <a href="javascript:void(0)" onclick="account.logout();">退出登录</a>
+                        </div>
+                    </div>
+                    <a class="navbar-anonymous" href="https://account.cnblogs.com/signup">注册</a>
+                    <a class="navbar-anonymous" href="javascript:void(0);" onclick="account.login()">登录</a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+
+    <div id="page_begin_html">
+        <div id="loading"><div class="loader-inner"></div></div>
+    </div>
+
+    <div id="home">
+<div id="header">
+	<div id="blogTitle">
+        <a id="lnkBlogLogo" href="https://www.cnblogs.com/tokamak9000/"><img id="blogLogo" src="/skins/custom/images/logo.gif" alt="返回主页" /></a>		
+		
+
+<h1><a id="Header1_HeaderTitle" class="headermaintitle HeaderMainTitle" href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>
+</h1>
+<h2></h2>
+
+
+
+
+		
+	</div>
+	<div id="navigator">
+		
+<ul id="navList">
+<li><a id="blog_nav_sitehome" class="menu" href="https://www.cnblogs.com/">
+博客园</a>
+</li>
+<li>
+<a id="blog_nav_myhome" class="menu" href="https://www.cnblogs.com/tokamak9000/">
+首页</a>
+</li>
+<li>
+
+<a id="blog_nav_newpost" class="menu" href="https://i.cnblogs.com/EditPosts.aspx?opt=1">
+新随笔</a>
+</li>
+<li>
+<a id="blog_nav_contact" class="menu" href="https://msg.cnblogs.com/send/tokamak9000">
+联系</a></li>
+<li>
+<a id="blog_nav_rss" class="menu" href="javascript:void(0)" data-rss="https://www.cnblogs.com/tokamak9000/rss/">
+订阅</a>
+<!--<partial name="./Shared/_XmlLink.cshtml" model="Model" /></li>--></li>
+<li>
+<a id="blog_nav_admin" class="menu" href="https://i.cnblogs.com/">
+管理</a>
+</li>
+</ul>
+
+
+		<div class="blogStats">
+			<div id="blog_stats_place_holder"><script>loadBlogStats();</script></div>
+		</div>
+	</div>
+</div>
+<div id="main">
+	<div id="mainContent">
+	<div class="forFlow">
+		<div id="post_detail">
+    
+    <div id="topics">
+        <div class="post">
+            <h1 class = "postTitle">
+                <a id="cb_post_title_url" class="postTitle2 vertical-middle" href="https://www.cnblogs.com/tokamak9000/p/22259180" title="发布于 2026-08-05 22:55">
+    
+
+    <span role="heading" aria-level="2">Grok Build 是如何工作的（一）：三层循环</span>
+    
+
+</a>
+
+            </h1>
+            <div class="clear"></div>
+            <div class="postBody">
+                <div id="cnblogs_post_body" class="blogpost-body cnblogs-markdown">
+<p>这是一个系列博客，剖析 Grok Build 是如何工作的。</p>
+<blockquote>
+<p>Copiloted by Grok Build.</p>
+</blockquote>
+<h2 id="关于-grok-build">关于 Grok Build</h2>
+<p>Grok Build 可能是现在最值得学习的“大而全”开源 Harness（这里说的大而全主要是和 Pi 对立，Pi 不是一个完全开箱即用的 Harness，它需要你自己搭积木做配置，和 Claude Code, Grok Build 不是同一个路数）。我不知道大家会不会认为上面的结论是某种暴论，但我们可以细数一下：</p>
+<ul>
+<li>Claude Code 很优秀但不开源（泄漏的开源版本已经被无数人做成了各种“Github 教学项目”，但绝大多数都是 AI 写的可读性很差的项目，而且经过这么长时间，泄漏版本应该已经与最新的 Claude Code 区别甚大）。</li>
+<li>Codex 开源，但我主观认为它不是一个很好的 Harness，codex 的能力很大程度上依靠的是模型的智能水平，而非 Harness 框架的能力。至少我个人在社交媒体上看到的对 Codex 的吐槽远远多于对 Claude Code 的，包括 Bug、预期外的沙箱拦截、UI 设计、略显混乱的 Agents 调度等等。我个人的感受也是如此，Codex 不是一个特别优秀的 Harness 产品。<s>当前 Codex 的竞争力似乎主要来源于优秀的模型能力和 Tibo —— 他正在不断按下额度重置按钮。</s></li>
+<li>Cursor 实际上很优秀，但它不开源。很可惜，我听说他们为了每个（系列）模型都定制了不同的 Harness，我很想知道他们具体做了哪些区别。</li>
+<li>Opencode，常常无法约束模型行为，我遇到过几次模型意外提早结束一个 Turn 的情况，并且我遇到过在一系列边界条件下导致我丢失了两个小时内我用 opencode 做的全部代码改动的情况（当时在写一个汇报 html，不是正式项目，所以没有用 git）。除了 TUI 比较好看以外，它也没有什么让我好奇的功能。Oh-my-opencode 引入了更多噱头，但我很质疑 ultrawork 是否真的带来了什么交付质量上的显著提升。绝大多数的 Harness 所支持的长程任务模式都仅代表它能产出更多交付产物，而非带来智能水平的提升。</li>
+<li>没有人在意 OpenClaw。</li>
+</ul>
+<p>虽然我是大概四月份下载的 Grok Build，但当时没怎么用。五月份 Grok Build 正式发布，而它真正进入大家视野实际上是随着 Grok 4.5 的发布。大家突然发现它干活快速，可靠，稳定，简单易用，有好用的 TUI。这不完全是我的一家之言，可以看看社群评价：</p>
+<img src="https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204747308-2035941169.jpg" alt="img" style="zoom: 67%">
+<img src="https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204756377-1378085795.jpg" alt="img" style="zoom: 50%">
+<img src="https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204804547-1359623310.jpg" alt="媒体 (3)" style="zoom: 33%">
+<blockquote>
+<p>以上社交平台的吹捧言论均不来自本人</p>
+</blockquote>
+<p>除社交平台的用户反馈以外，还可以看看 Artificialanalysis 的 <a href="https://artificialanalysis.ai/agents/coding-agents?coding-agents-performance-chart=index" target="_blank" rel="noopener nofollow">coding-agents 榜单</a>。在我写这篇文章的时候，Grok 4.5 + Grok Build 在 <em>Artificial Analysis Coding Agent Index</em> 上逊于 Claude Code + Opus 5 (max)，优于Codex + GPT 5.6 Terrra (max). 在 Terminal-Bench v2 上，仅次于 Codex + GPT 5.6 Sol (max).</p>
+<p>我其实不是一个很爱研究 coding 产品功能的人，比起研究用户侧的功能，我更关注他们如何实现了这样的优秀效果，所以就不在这里介绍 Grok Build 的功能特色了。如果你还没有用过 Grok Build，完全值得下载下来试试。</p>
+<p>不过在正式开始之前，我还是要提示这份文档的不足。我们可以通过源代码来了解 Grok Build 是如何实现的，但却不能永远理解为什么要这样实现。总会有许多可选的技术路线、实现方式和看起来难以决断的取舍，但促使 Grok Build 变成现在这样的，往往是来自于系统内部微妙的牵制关系，捕捉到的 bad case，以及内部的完善测试集带来的持续反馈。若非亲自参与构建，难以指望彻底理解。</p>
+<h2 id="三层循环">三层循环</h2>
+<p>Grok Build 的主流程包括三层循环。从大到小分别是：</p>
+<h3 id="session-级别循环">Session 级别循环</h3>
+<hr>
+<p>后文将称为 <strong>L1 循环</strong>。这一层级的循环，会用 select! 多路等待多类事件源，任一就绪则进入对应分支处理，然后回到等待。</p>
+<h4 id="命令-channel">命令 channel</h4>
+<p>命令 channel 是异步消息队列，也是外部控制 session 的主入口。Session 启动时（spawn_session_actor）做以下事情：</p>
+<ul>
+<li>建一对 channel：cmd_tx（发送端）/ cmd_rx（接收端）</li>
+<li>把接收端交给 session，只由 L1 取消息</li>
+<li>把发送端经 SessionHandle 克隆给外部持有方（TUI、workflow、后台回调等）</li>
+<li>建立一个 <strong>ChatState</strong>，用于保存当前对话记录。</li>
+</ul>
+<p>发送方只 send，不直接改 session 状态；L1 取出后串行处理。</p>
+<p>消息类型是 SessionCommand，种类很多：Prompt、会话生命周期、模型/模式变更、压缩、队列操作、任务通知、查询回包等。Prompt 只是其中一种。</p>
+<h4 id="l1-在等什么">L1 在等什么</h4>
+<p>L1 不只等命令 channel。select! 的每一臂都是一个 future，来源不同：</p>
+<p>• 若干路来自 channel 的 recv（命令 cmd_rx、turn 结束的 completion、ChatState 事件、session 事件等）<br>
+• 若干路来自 定时器（memory 空闲 flush、dream 检查）<br>
+• 一路来自 watch（模型切换）</p>
+<p>这些不同来源的 future 挂在同一个循环上。</p>
+<h3 id="turn-循环">Turn 循环</h3>
+<hr>
+<p>后文将称之为 L2 循环。其入口是<code>handle_prompt</code>. 不过其实这一层循环大多数时候只会执行一次，原因后面会写。</p>
+<p>L1 在 maybe_start_running_task 里另起一个异步任务跑它；跑完后结果送回 L1。同一时刻最多有一个在运行的 L2，L2 按顺序处理本轮输入。</p>
+<hr>
+<p>L2 大致分几段</p>
+<ol>
+<li>
+<p>开场<br>
+根据 prompt_id 判断这条输入从哪来（用户、定时任务、后台通知、goal 等），标记 turn 为活跃。!开头加命令会直接走 bash，整轮在这里结束。</p>
+</li>
+<li>
+<p>/ 命令</p>
+<p>• 多数内置命令（/session-info、/yolo 等）：本地执行完，本 turn 直接结束，不进模型。<br>
+• skill 形式的 /xxx：展开 skill 信息，改写成普通 prompt，继续往下。<br>
+• 普通文字：不当 slash 处理，继续往下。</p>
+</li>
+<li>
+<p>拼本轮用户消息，写入对话<br>
+这是 L2 的主要任务之一：</p>
+<p>• 解析正文、附件、图片、skill 信息<br>
+• 过大则截断；图片做 normalize / 落盘<br>
+• 注入一批 reminder（MCP、plan mode、任务恢复、workflow 状态、中断提示等）<br>
+• 把用户消息写进 ChatState<br>
+• 跑 UserPromptSubmit hook</p>
+<p>做完这些，对话里已有本轮用户消息，模型还没开始。</p>
+</li>
+</ol>
+<h4 id="l2-的-loop">L2 的 loop</h4>
+<p>首先解释一下 L3。L3：调用模型、执行工具，直到本轮采样与工具循环正常或异常结束。</p>
+<p>用户消息写入对话历史之后，L2 进入这一段：</p>
+<pre><code>循环 {
+  进入一次 L3
+  若 L3 结果不是正常完成 → 结束 L2
+  若存在状态为进行中的 goal → 执行 goal 轮次结束判定
+       需要继续 → 将续跑说明写入对话历史，再次进入 L3
+       不需要因 goal 继续 → 进入 stop 检查
+  执行 stop 检查
+       允许结束 → 结束 L2
+       不允许结束 → 将 hook 反馈写入对话历史，再次进入 L3
+}
+</code></pre>
+<p>无进行中的 goal，且 stop 检查允许结束时，该循环通常只执行 1 次。</p>
+<blockquote>
+<h5 id="除-goalstop-以外l3-上的完成条件">除 goal、stop 以外，L3 上的完成条件</h5>
+<p>在 Agent 定义里，会写有哪些必须要调用的工具。L2 会检查 Agent 是否调用了工具，如果没有则会拦截。</p>
+<ul>
+<li>L3 结束时已调用该工具 → 视为满足完成条件，返回外层循环。</li>
+<li>未调用 → 写入纠正说明，在完成条件逻辑内重试 L3（含退避）。重试不一定经过外层循环。</li>
+<li>重试次数用尽，或 L3 因步数上限、动作停滞等原因结束 → 不再为完成条件重试，将结果返回外层。</li>
+</ul>
+</blockquote>
+<p>完成条件来自 agent 定义。Goal 来自 session 级目标状态。二者独立。</p>
+<p><strong>L3 结果与外层循环:</strong></p>
+<table>
+<thead>
+<tr>
+<th>L3 结果</th>
+<th>外层行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>取消、错误、步数上限等非「正常完成」</td>
+<td>结束 L2；不执行 goal 判定与 stop 检查</td>
+</tr>
+<tr>
+<td>正常完成，且提供方返回拒答</td>
+<td>若 goal 为进行中，则 pause goal；结束 L2</td>
+</tr>
+<tr>
+<td>正常完成</td>
+<td>执行 goal 判定（若适用），再执行 stop 检查</td>
+</tr>
+</tbody>
+</table>
+<h4 id="goal--的判定">goal  的判定</h4>
+<p>前置条件：goal 功能已启用，且 goal 状态为进行中。否则跳过本段，直接执行 stop 检查。</p>
+<p>步骤：</p>
+<ol>
+<li>
+<p>评估</p>
+<p>session 在 L3 正常结束后，额外发一次隐藏 LLM 请求：</p>
+<ul>
+<li>无 tools，强制 JSON schema 输出</li>
+<li>超时 30s；最多试 2 次（先小模型，失败再退到当前会话模型）</li>
+<li>用户在 TUI 里一般看不到这是“另一个 agent”，代码里 system prompt 自称 hidden completion evaluator</li>
+</ul>
+<p>System prompt 固定写死在 goal_evaluator.rs，大意：你不是 coding agent，只根据 goal + transcript 判三种结论（continue | candidate_complete | blocked），要保守，别信模型嘴上说做完了。</p>
+</li>
+<li>
+<p>根据评估结果更新 goal</p>
+<ul>
+<li>未完成：记录进度；状态保持进行中</li>
+<li>候选完成：运行验证。验证通过可将 goal 标为已完成；未通过则记录差距，状态可仍为进行中；验证基础设施失败或次数达上限可将 goal pause</li>
+<li>阻塞：记录阻塞信息；同一阻塞连续达到阈值可将 goal pause</li>
+</ul>
+</li>
+<li>
+<p>读取 goal 状态</p>
+<p>若已不是进行中（已完成、已暂停、预算受限等）→ 本 L2 不再因 goal 再次进入 L3。</p>
+</li>
+<li>
+<p>Token 预算</p>
+<p>超出预算时，停止因 goal 再次进入 L3（goal 可变为预算受限）。</p>
+</li>
+<li>
+<p>状态仍为进行中</p>
+<p>生成续跑说明（目标摘要、计划引用、验证差距、下一步等），写入对话历史，然后再次进入 L3。</p>
+</li>
+</ol>
+<p>主路径下，goal 接近结束通常需要：评估为候选完成，且验证通过。</p>
+<h4 id="stop-检查">Stop 检查</h4>
+<p>Stop 检查调用用户/客户端注册的 <strong>Stop</strong>（主 session）或 <strong>SubagentStop</strong>（子 agent session）类 hook。<br>
+两类来源：文件配置的 hook，以及 client 注册的 hook。都没有启用时，直接允许结束 L2。</p>
+<p>判定顺序：</p>
+<ol>
+<li><strong>未注册</strong> 上述 Stop / SubagentStop hook → 允许结束 L2</li>
+<li><strong>本 turn 内</strong>因 stop 再次进入 L3 的次数 ≥ <strong>8</strong> → 强制允许结束 L2（达到上限后本次不再询问 hook）</li>
+<li>执行 hook：
+<ul>
+<li>hook 返回 <strong>强制结束</strong>（prevent continuation）→ 允许结束 L2</li>
+<li>hook 返回 <strong>继续</strong>（block / deny，要求 agent 接着干）→ 将反馈写入对话历史，同一 L2 内再次进入 L3</li>
+<li>hook 未要求继续 → 允许结束 L2</li>
+</ul>
+</li>
+</ol>
+<p>反馈内容来自 hook 的 block reason 与 additional context，写入后主模型在下一轮 L3 能看到。</p>
+<p>与 goal 的关系：</p>
+<ul>
+<li>顺序固定：<strong>先 goal 判定，后 stop 检查</strong></li>
+<li>goal 判定为需要继续时，<strong>不执行</strong> stop 检查</li>
+<li>stop 只能在「本 turn 已不再因 goal 续跑」之后拦截结束</li>
+</ul>
+<hr>
+<h4 id="三种导致再次进入-l3-的机制">三种导致再次进入 L3 的机制</h4>
+<table>
+<thead>
+<tr>
+<th>机制</th>
+<th>条件</th>
+<th>作用位置</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>完成条件（completion requirement）</td>
+<td>agent 配置了必须调用的工具名，且本轮未调用</td>
+<td>多在 L3 外包的 recovery 重试里</td>
+<td>内置 agent 默认未</td>
+</tr>
+<tr>
+<td>Goal</td>
+<td>goal 状态为进行中，且轮次结束判定为需要继续</td>
+<td>L2 外层循环</td>
+<td>隐藏评估器 + 可选验证器；续跑说明写入对话后再进 L3</td>
+</tr>
+<tr>
+<td>Stop hook</td>
+<td>Stop / SubagentStop hook 要求继续</td>
+<td>L2 外层循环</td>
+<td>同 turn 最多因 stop 续跑 8 次</td>
+</tr>
+</tbody>
+</table>
+<p>三者都发生在<strong>同一次 L2</strong>（同一条已开始处理的输入）内，不经过 L1 重新调度。</p>
+<h3 id="采样与工具循环">采样与工具循环</h3>
+<hr>
+<p>后文将称之为 <strong>L3 循环</strong>。它是一个经典的 ReAct 循环，入口是 <code>process_conversation_turn</code></p>
+<p>L3 由 L2 调用。同一时刻一个 L2 里最多同时跑一段 L3（外层 loop 串行多次进入时，是一次结束后再进下一次）。L3 的职责：在当前 ChatState 上反复 <strong>采样模型 →（有 tool call 则执行工具并写回结果）→ 再采样</strong>，直到满足结束条件之一。<br>
+主路径的结束条件是：模型某一轮输出 <strong>没有 tool call</strong>（且未触发下文的续跑分支）。</p>
+<h4 id="进入循环前">进入循环前</h4>
+<ol>
+<li>准备本 turn 可用的 tool 定义（含 MCP 等待与统计）</li>
+<li><strong>输出 JSON Schema（可选）</strong><br>
+调用方可为这一次 Prompt 指定最终答案的结构（<code>Prompt.json_schema</code> / ACP <code>meta.outputSchema</code> / headless <code>--json-schema</code>）。必须是 JSON object。普通 TUI 聊天一般为无。<br>
+有合法 schema 时：
+<ul>
+<li>后端原生支持 schema → 走原生 structured output</li>
+<li>否则 → 注入 reminder，要求模型最后用 <code>StructuredOutput</code> 工具交答案</li>
+</ul>
+</li>
+<li>进入 <code>loop</code></li>
+</ol>
+<h4 id="每一圈大致顺序">每一圈大致顺序</h4>
+<pre><code>{
+
+    1. 动作停滞硬停检查（见下）
+    2. 采样前注入 / 维护
+       • 处理插话（用户 mid-turn 输入）
+       • skill / monitor 等 pending 注入
+       • 首轮 memory（本 turn 内最多注入一次，未来会讲 memory 系统）
+       • 如有必要，告诉模型当前 MCP 服务器/工具集合发生了什么变化的 system-reminder
+       • token 将超窗口 → auto-compact（改 ChatState 历史）
+    3. 从 ChatState 组装请求（build_request：messages + tools 等）
+    4. 调用模型（流式/非流式由采样层处理）
+    5. 把 assistant（及流里带来的相关项）写入 ChatState
+    6. 分支：
+       • 无 tool call → 尝试结束（中间可能 TodoGate / 插话 再 continue）
+       • 有 tool call → 执行工具，结果写入 ChatState，再进入下一圈
+    7. 工具步数达到 max_turns（若配置了）→ MaxTurnsReached，结束 L3 
+}
+</code></pre>
+<h4 id="无-tool-call默认视为本段-l3-正常完成">无 tool call：默认视为本段 L3 正常完成</h4>
+<p>模型本轮输出不含 tool call 时：</p>
+<ol>
+<li><strong>TodoGate</strong>（策略开启且非拒答等情况下）：若 todo 列表仍有 pending / in_progress 且判定应推进，可注入 reminder 并 <code>continue</code>（有次数上限，用尽后放行）</li>
+<li><strong>插话</strong>：若 turn 中途攒了用户插话，先写入对话再 <code>continue</code></li>
+<li>否则 → <code>TurnOutcome::Completed</code>，带上本段调用过的工具名列表等，返回 L2</li>
+</ol>
+<p>因此：</p>
+<ul>
+<li><strong>常规结束</strong>：无 tool call → Completed</li>
+<li>这不等于整次 L2 一定结束；L2 外层还可能因 goal / stop 再进 L3</li>
+</ul>
+<h4 id="有-tool-call执行后继续">有 tool call：执行后继续</h4>
+<ol>
+<li>将 tool call 记入本段 <code>tools_called</code></li>
+<li>做 <strong>动作停滞</strong> 统计（同工具同参数连续重复）</li>
+<li>执行工具（权限、沙箱、后台任务等走工具运行时）</li>
+<li>工具结果写回 ChatState（模型下一轮能看到）</li>
+<li>部分工具结果会要求 follow-up 用户消息，则写入后再 <code>continue</code></li>
+<li>若配置了 <code>max_turns</code>，工具轮次将超过上限 → <code>MaxTurnsReached</code>，结束 L3，<strong>不再</strong>采样</li>
+<li>否则进入下一圈（再次采样）</li>
+</ol>
+<p>执行工具前后，L1 仍可收到 Cancel 等命令；取消会中止当前 L2/L3。</p>
+<h4 id="动作停滞action-stationarity">动作停滞（action stationarity）</h4>
+<p>防止模型对同一工具、同一参数（或纯 no-op）空转：</p>
+<table>
+<thead>
+<tr>
+<th>情况</th>
+<th>阈值（当前代码）</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>连续相同 tool call</td>
+<td>约 8 次</td>
+<td>注入 nudge reminder，提示停止空转轮询</td>
+</tr>
+<tr>
+<td>连续相同 tool call</td>
+<td><strong>16</strong> 次</td>
+<td>硬停：<code>StationarityEnded</code>，结束 L3</td>
+</tr>
+<tr>
+<td>连续 true no-op 类调用</td>
+<td><strong>4</strong> 次</td>
+<td>硬停阈值更低</td>
+</tr>
+</tbody>
+</table>
+<p>硬停后 L2 按「非普通 Completed」处理：不跑 goal 续跑那条正常完成路径（与 L2 表中非正常完成一致）。</p>
+<h4 id="其它结束--特殊结果">其它结束 / 特殊结果</h4>
+<table>
+<thead>
+<tr>
+<th>结果</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Completed</code></td>
+<td>正常结束（通常无 tool call，或 structured output 交卷成功）</td>
+</tr>
+<tr>
+<td><code>Cancelled</code></td>
+<td>用户取消或其它取消路径</td>
+</tr>
+<tr>
+<td><code>MaxTurnsReached</code></td>
+<td>达到 agent/session 配置的工具轮次上限</td>
+</tr>
+<tr>
+<td><code>StationarityEnded</code></td>
+<td>动作停滞硬停</td>
+</tr>
+<tr>
+<td>错误</td>
+<td>采样/工具等不可恢复错误向上返回</td>
+</tr>
+<tr>
+<td>提供方拒答（content filter）</td>
+<td>仍可能记为 Completed，但带 refusal；L2 侧对 goal 会 pause</td>
+</tr>
+</tbody>
+</table>
+<h4 id="和-l2完成条件的边界">和 L2、完成条件的边界</h4>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>L3</strong></td>
+<td>采样+工具循环；写 assistant / tool 结果；auto-compact；插话与 TodoGate 等 turn 内续跑</td>
+</tr>
+<tr>
+<td><strong>L3 外的 completion requirement</strong></td>
+<td>L3 返回后检查是否调过规定工具；未调则注入 reminder、退避后 <strong>再跑整段 L3</strong>（多数不经过 L2 的 goa</td>
+</tr>
+<tr>
+<td><strong>L2 外层</strong></td>
+<td>L3 已 Completed 之后：goal 评估/验证、stop hook</td>
+</tr>
+</tbody>
+</table>
+<p>Context 相关：</p>
+<ul>
+<li><strong>L2</strong>：本轮用户消息、多数 reminder 写入 ChatState</li>
+<li><strong>L3 采样前</strong>：再补 memory / MCP / 插话等，并可能 compact，再 <code>build_request</code> 生成发给模型的 message list</li>
+</ul>
+<p>发给模型的格式：由 ChatState 中的对话条目转成 API 请求（常见为 OpenAI 兼容的 <code>role</code> + <code>content</code> 列表）。<code>&lt;system-reminder&gt;</code> 标签会作为某条 user content 里的文本。</p>
+<h3 id="总结">总结</h3>
+<pre><code>run_session（L0，session 基本的生命周期；接受外部任何信息）
+  │
+  │  同时听几路，谁先到处理谁：
+  │  · channel 来了 SessionCommand
+  │  · 当前 turn 跑完（completion）
+  │  · 空闲定时（memory flush / dream 等）
+  │  · chat-state / 模型切换等旁路
+  │  · channel 关了 → 收尾退出
+  │
+  ├─ Prompt 指令
+  │    │
+  │    ├─ 入队（同时最多一个 running turn）
+  │    ├─ send_now → 可取消当前 turn，优先这条
+  │    └─ 空闲 → 队头起 handle_prompt（L1）
+  │         │
+  │         ├─ 开场：prompt 来源、turn 标记、lifecycle…
+  │         ├─ / 命令？
+  │         │    · 多数 builtin → 本地做完，本 turn 结束
+  │         │    · skill 类 / → 化成普通 prompt 继续
+  │         │    · 普通文字 → 往下
+  │         ├─ 拼本 turn 的 user 消息（附件、reminder…）
+  │         │
+  │         ├─ loop（harness 还不让停就再来）
+  │         │    │
+  │         │    ├─ process_conversation_turn_with_recovery
+  │         │    │    · 若配了 completion requirement：
+  │         │    │      L2 正常结束但没 call 约定 tool
+  │         │    │      → 塞 reminder、退避、再跑整段 L2
+  │         │    │    · 否则直接进 L2
+  │         │    │
+  │         │    │    L2 ReAct loop
+  │         │    │      ├─ 圈头：若同一 tool+参数已连打满 16 次
+  │         │    │      │         → Cancelled（ActionStationarity），整 turn 停
+  │         │    │      ├─ 每圈开头：插话 / skill / monitor / 首次 memory 等
+  │         │    │      ├─ 采样前：可能 auto-compact（默认 ~85%，可 per-model）
+  │         │    │      ├─ build_request（history + tools）
+  │         │    │      ├─ 调模型
+  │         │    │      │    · 有 tool → 权限 → 执行 → 结果入对话
+  │         │    │      │               · 同一 tool+参数连 8 次 → 塞 nudge 再继续
+  │         │    │      │               · 否则继续下一圈
+  │         │    │      │    · 无 tool → TodoGate？插话？
+  │         │    │      │               还要继续则再圈，否则 L2 Completed
+  │         │    │      └─ 其它：取消 / 权限拒 / max_turns / 错误…
+  │         │    │
+  │         │    ├─ 非 Completed / refusal → 跳出 L1 loop
+  │         │    ├─ goal 还 Active 且要 Continue
+  │         │    │    → 塞 continuation → 再开 L2
+  │         │    └─ Stop hook：KeepWorking → 塞 feedback 再跑
+  │         │                 AllowStop → 跳出
+  │         │
+  │         └─ 记账、回包 → completion 通知 L0
+  │
+  ├─ turn 完成（completion）
+  │    ├─ 收尾、冲滞留插话
+  │    ├─ 队列有下一条 → 再起 L1
+  │    └─ 否则 drain 通知 / 标 idle
+  │
+  ├─ 空闲定时 / 其它指令
+  │    memory、换模型、改 mode、shutdown、
+  │    改队列（删/改/重排/hold combine）、插话、MCP 开关…
+  │
+  └─ Loop
+</code></pre>
+<hr>
+<p>最后，我也让 AI 画了张架构图。</p>
+<p><img src="https://img2024.cnblogs.com/blog/3756839/202607/3756839-20260729204822600-1967581717.png" alt="grok-build-three-layer-loops" loading="lazy"></p>
+<blockquote>
+<p>预计下一章会写模型调用相关的内容</p>
+</blockquote>
+<blockquote>
+<p>作者的邮箱：tokamak9000@163.com。如有问题，欢迎讨论</p>
+</blockquote>
+
+
+</div>
+<div class="clear"></div>
+<div id="blog_post_info_block" role="contentinfo" class="post-meta-container">
+    <div id="blog_post_info"></div>
+    <div class="clear"></div>
+    <div id="post_next_prev"></div>
+</div>
+            </div>
+            <div class="postDesc">posted @ 
+<span id="post-date" data-last-update-days="0" data-date-updated="2026-08-05 22:55">2026-08-05 22:55</span>&nbsp;
+<a href="https://www.cnblogs.com/tokamak9000">tokamak9000</a>&nbsp;
+阅读(<span id="post_view_count">54</span>)&nbsp;
+评论(<span id="post_comment_count">0</span>)&nbsp;
+&nbsp;
+<a href="javascript:void(0)" onclick="AddToWz(22259180);return false;">收藏</a>&nbsp;
+<a href="https://report.cnblogs.com?targetLink=https%3A%2F%2Fwww.cnblogs.com%2Ftokamak9000%2Fp%2F22259180&targetId=22259180&targetType=0" target="_blank">举报</a>
+</div>
+        </div>
+	    
+	    
+    </div><!--end: topics 文章、评论容器-->
+</div>
+<script>
+    var cb_entryId = 22259180, cb_entryCreatedDate = '2026-08-05 22:55', cb_postType = 1, cb_postTitle = 'Grok Build 是如何工作的（一）：三层循环';
+    var allowComments = true, cb_blogId = 861162, cb_blogApp = 'tokamak9000', cb_blogUserGuid = 'a9af3242-c6d8-49e7-5ccf-08de4221c19a';
+    mermaidRender.render()
+    markdown_highlight()
+    zoomManager.apply("#cnblogs_post_body img:not(.code_img_closed):not(.code_img_opened)");    
+</script>
+<a id="!comments"></a>
+<div id="blog-comments-placeholder"></div>
+<div id="comment_form" class="commentform">
+    <a name="commentform"></a>
+    <div id="divCommentShow"></div>
+    <div id="comment_nav">
+        <div class="comment-nav-right">
+            <span id="span_refresh_tips"></span><a href="#" onclick="return RefreshPage();">刷新页面</a><a href="#top">返回顶部</a>
+        </div>
+    </div>
+    <div id="comment_form_container"></div>
+    <div class="ad_text_commentbox" id="ad_text_under_commentbox"></div>
+        <div id="cnblogs_ch"></div>
+    <div id="opt_under_post"></div>
+    <div id="under_post_card1"></div>
+    <div id="related_posts_card"></div>
+    <div id="under_post_card2"></div>
+    <div id="HistoryToday" class="under-post-card below-post-card"></div>
+    <script type="text/javascript">
+        var commentManager = new blogCommentManager();
+        commentManager.renderComments(0);
+        fixPostBody();
+        window.footnoteTipManager.generateFootnoteTips();
+
+            window.tocManager.displayDisableTocTips = false;
+            window.tocManager.generateToc();
+            
+            setTimeout(function() { countViews(cb_blogId, cb_entryId); }, 50);
+            
+            deliverT2();
+            deliverC1C2();
+            loadNewsAndKb();
+            
+            LoadPostCategoriesTags(cb_blogId, cb_entryId);
+            
+            LoadPostInfoBlock(cb_blogId, cb_entryId, cb_blogApp, cb_blogUserGuid);
+            GetPrevNextPost(cb_entryId, cb_blogId, cb_entryCreatedDate, cb_postType);
+            loadOptUnderPost();
+            GetHistoryToday(cb_blogId, cb_blogApp, cb_entryCreatedDate);
+                </script>
+</div>
+
+	</div>
+	</div>
+	<div id="sideBar">
+		<div id="sideBarMain">
+			<div id="sidebar_news" class="newsItem">
+    <h3 class="catListTitle">公告</h3>
+<div id="blog-news" class="sidebar-news">
+    <div id="sidebar_news_container">
+    </div>
+</div>
+<script>loadBlogNews();</script>
+
+
+</div>
+			<div id="blog-calendar" style="display:none"></div><script>loadBlogDefaultCalendar();</script>			
+			<div id="leftcontentcontainer">
+				<div id="blog-sidecolumn"></div>
+					<script>loadBlogSideColumn()</script>
+			</div>			
+		</div>
+	</div>
+	<div class="clear"></div>
+	</div>
+	<div class="clear"></div>
+	<div id="footer">
+		<a href="https://www.cnblogs.com/" id="footer_site_link" class="footer-brand">博客园</a>
+<span class="footer-copyright"> &nbsp;&copy;&nbsp; 2004-2026</span>
+<br /><span class="footer-icp">
+    <a target="_blank" href="http://www.beian.gov.cn/portal/registerSystemInfo?recordcode=33010602011771"><img src="//assets.cnblogs.com/images/ghs.png" />浙公网安备 33010602011771号</a>
+    <a href="https://beian.miit.gov.cn" target="_blank">浙ICP备2021040463号-3</a>
+</span>
+
+
+
+	</div>
+</div>
+
+
+
+    <div id="page_end_html">
+        <script src="https://cdn.cnblogs.com/awescnb/index.js"></script>
+<script>
+  const opts = {
+  }
+  $.awesCnb(opts)
+</script>
+    </div>
+
+    <input type="hidden" id="antiforgery_token" value="CfDJ8Pn9bUKjiU5Il6bOWcQWpk2ZcWZMn7ek_OCT_DRy3ETFVj3ZKxm2nvVGcvhfj4kfJgTru7CSL5xqUjnnQQEiJk_yXpP-TQerSnq4x2o6Kqh4Ww04jU_sPJhv4dozpybV_LIKhgPdM6vi8RdHF6I8QFQ" />
+    <script defer src="https://hm.baidu.com/hm.js?866c9be12d4a814454792b1fd0fed295"></script>
+<script defer src="https://lf1-cdn-tos.bytegoofy.com/goofy/ttzz/push.js?32d945448dd797af605da9156763de3dc11c9886368d0f917d6388e4fcf5542030632485602430134f60bc55ca391050b680e2741bf7233a8f1da9902314a3fa" id="ttzz"></script>
+</body>
+</html>
