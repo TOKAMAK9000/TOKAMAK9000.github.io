@@ -9,12 +9,11 @@ author: "tokamak9000"
 sourceUrl: "https://www.cnblogs.com/tokamak9000/p/23109770"
 excerpt: "Grok Bot 0.18 技术架构解析：从单步循环到多代理协作 你说得对，但是《Grok Bot》是由 SpaceXAI 自主研发的一款全新桌面多智能体协作应用。应用发生在一个被称作「工作区」的虚拟世界，在这里，被用户选中的 Bot 将被授予「独立记忆」，导引大模型之力。你将扮演一位名为「打工人」"
 summary: "Dissects the reverse-engineered architecture of Grok Bot 0.18, covering its Electron/Host single-agent Turn/Step loop, KV-cache context assembly, tool governance, data isolation, and multi-agent collaboration workflows."
+category: "技术笔记"
 tags:
   - "Grok Bot"
-  - "Multi-Agent"
-  - "Architecture"
-  - "Electron"
-  - "Reverse Engineering"
+  - "多智能体"
+  - "架构设计"
 readingTimeMinutes: 25
 charCount: 15063
 cjkCharCount: 9436

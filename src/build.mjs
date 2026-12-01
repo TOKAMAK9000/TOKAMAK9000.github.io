@@ -1,58 +1,32 @@
 /**
- * TOKAMAK // PRESS — 100% Bespoke Static Site Generator
- * Zero third-party blog themes/frameworks. Compiles content/manifest.json +
- * content/posts/*.md into a self-contained, relative-safe, same-origin dist/ bundle.
+ * Static site generator entry point for tokamak9000's personal blog.
+ * Reads site.config.json, content/posts/*.md, content/about.md, content/media/, and content/assets/images/,
+ * and emits a clean self-contained static site into dist/.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createMarkdownCompiler, stripFrontmatter } from './ssg/markdown.mjs';
-import { renderLayout } from './templates/layout.mjs';
+import {
+  parseFrontmatter,
+  decodeHtmlEntities,
+  countWords,
+  cleanExcerpt,
+} from './ssg/frontmatter.mjs';
+import { createMarkdownRenderer } from './ssg/markdown.mjs';
 import { renderHomePage } from './templates/home.mjs';
 import { renderPostPage } from './templates/post.mjs';
+import { renderArchivesPage } from './templates/archives.mjs';
+import { renderTaxonomyPage } from './templates/taxonomy.mjs';
+import { renderAboutPage } from './templates/about.mjs';
 import { renderNotFoundPage } from './templates/not-found.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
-const CONTENT_DIR = path.join(ROOT_DIR, 'content');
-const SRC_DIR = path.join(ROOT_DIR, 'src');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
-
-const SITE_ORIGIN = (process.env.SITE_ORIGIN || 'https://tokamak9000.github.io').replace(/\/+$/, '');
-const RAW_BASE_PATH = (process.env.BASE_PATH || '').trim();
-const EXPLICIT_BASE = RAW_BASE_PATH
-  ? (RAW_BASE_PATH.endsWith('/') ? RAW_BASE_PATH : `${RAW_BASE_PATH}/`)
-  : '';
-
-function baseForDepth(depth) {
-  if (EXPLICIT_BASE) return EXPLICIT_BASE;
-  return depth === 0 ? './' : '../'.repeat(depth);
-}
-
-function ensureDir(dir) {
-  fs.mkdirSync(dir, { recursive: true });
-}
-
-function copyDirRecursive(src, dest) {
-  if (!fs.existsSync(src)) return 0;
-  ensureDir(dest);
-  let count = 0;
-  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    if (entry.name.startsWith('.')) continue;
-    const from = path.join(src, entry.name);
-    const to = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      count += copyDirRecursive(from, to);
-    } else if (entry.isFile()) {
-      fs.copyFileSync(from, to);
-      count++;
-    }
-  }
-  return count;
-}
+const MEDIA_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.avif'];
 
 function escapeXml(str) {
-  return String(str)
+  return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -60,211 +34,258 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
-function decodeHtmlEntities(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&#(\d+);/g, (_m, dec) => String.fromCodePoint(Number(dec)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&amp;/g, '&');
+function writeOut(relPath, content) {
+  const fullPath = path.join(DIST_DIR, relPath);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  fs.writeFileSync(fullPath, content, 'utf8');
 }
 
-function buildRssXml(posts, author) {
-  const siteUrl = `${SITE_ORIGIN}${EXPLICIT_BASE || '/'}`;
-  const feedUrl = `${siteUrl}rss.xml`;
-  const lastBuild = new Date(posts[0]?.publishedUTC || Date.now()).toUTCString();
+function copyDirRecursive(srcDir, destDir, filterFn = null) {
+  if (!fs.existsSync(srcDir)) return 0;
+  let copied = 0;
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (filterFn && !filterFn(entry.name, srcPath, entry)) continue;
+    if (entry.isDirectory()) {
+      copied += copyDirRecursive(srcPath, destPath, filterFn);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(srcPath, destPath);
+      copied += 1;
+    }
+  }
+  return copied;
+}
 
-  const items = posts
-    .map((p) => {
-      const link = `${siteUrl}posts/${p.slug}/`;
-      const pubDate = new Date(p.publishedUTC || p.dateISO).toUTCString();
-      const cats = (p.tags || [])
-        .map((t) => `      <category>${escapeXml(t)}</category>`)
-        .join('\n');
+function detectDefaultMedia(mediaDir, baseName) {
+  if (!fs.existsSync(mediaDir)) return '';
+  for (const ext of MEDIA_EXTS) {
+    const candidate = `${baseName}${ext}`;
+    if (fs.existsSync(path.join(mediaDir, candidate))) {
+      return `media/${candidate}`;
+    }
+  }
+  return '';
+}
+
+function normalizeDate(fm, filePath) {
+  const rawISO = fm.dateISO || fm.publishedUTC || fm.date || '';
+  let dt = rawISO ? new Date(String(rawISO).replace(' ', 'T')) : null;
+  if (!dt || Number.isNaN(dt.getTime())) {
+    dt = fs.statSync(filePath).mtime;
+  }
+  const rawDateStr = typeof fm.date === 'string' && fm.date.trim() ? fm.date.trim() : '';
+  const ymdMatch = rawDateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const year = ymdMatch ? ymdMatch[1] : String(dt.getFullYear());
+  const month = ymdMatch ? ymdMatch[2] : String(dt.getMonth() + 1).padStart(2, '0');
+  const day = ymdMatch ? ymdMatch[3] : String(dt.getDate()).padStart(2, '0');
+  return {
+    timestamp: dt.getTime(),
+    dateISO: typeof fm.dateISO === 'string' && fm.dateISO ? fm.dateISO : dt.toISOString(),
+    dateShort: `${year}-${month}-${day}`,
+    year,
+    monthDay: `${month}-${day}`,
+    rfc822: dt.toUTCString(),
+  };
+}
+
+function buildTaxonomyCounts(posts, extractor) {
+  const map = new Map();
+  for (const post of posts) {
+    for (const item of extractor(post)) {
+      if (!item) continue;
+      map.set(item, (map.get(item) || 0) + 1);
+    }
+  }
+  return [...map.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'));
+}
+
+function buildRssXml(site, posts) {
+  const baseUrl = String(site.siteUrl || 'https://tokamak9000.github.io').replace(/\/+$/, '');
+  const itemsXml = posts
+    .map((post) => {
+      const link = `${baseUrl}/posts/${post.slug}/`;
       return `    <item>
-      <title>${escapeXml(`[${p.issueCode}] ${p.title}`)}</title>
+      <title>${escapeXml(post.title)}</title>
       <link>${escapeXml(link)}</link>
       <guid isPermaLink="true">${escapeXml(link)}</guid>
-      <pubDate>${escapeXml(pubDate)}</pubDate>
-      <description>${escapeXml(p.excerpt || p.summary)}</description>
-${cats}
+      <pubDate>${escapeXml(post.rfc822)}</pubDate>
+      <category>${escapeXml(post.category)}</category>
+      <description>${escapeXml(post.excerpt)}</description>
     </item>`;
     })
     .join('\n');
 
+  const lastBuild = posts[0]?.rfc822 || new Date().toUTCString();
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>TOKAMAK // PRESS — ${escapeXml(author.name)}</title>
-    <link>${escapeXml(siteUrl)}</link>
-    <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml" />
-    <description>${escapeXml(author.bio)}</description>
+    <title>${escapeXml(site.title)}</title>
+    <link>${escapeXml(baseUrl)}/</link>
+    <description>${escapeXml(site.description)}</description>
     <language>zh-CN</language>
     <lastBuildDate>${escapeXml(lastBuild)}</lastBuildDate>
-${items}
+    <atom:link href="${escapeXml(baseUrl)}/rss.xml" rel="self" type="application/rss+xml" />
+${itemsXml}
   </channel>
 </rss>
 `;
 }
 
-async function build() {
-  const t0 = performance.now();
-  const manifest = JSON.parse(fs.readFileSync(path.join(CONTENT_DIR, 'manifest.json'), 'utf8'));
-  const author = JSON.parse(fs.readFileSync(path.join(CONTENT_DIR, 'author.json'), 'utf8'));
+export async function build() {
+  const startMs = Date.now();
+  const configPath = path.join(ROOT_DIR, 'site.config.json');
+  const site = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 
-  // Enrich posts with canonical VOL.08 -> VOL.01 issue metadata & decode raw entities
-  const totalPosts = manifest.posts.length;
-  const posts = manifest.posts.map((p) => {
-    const issueNum = totalPosts - (p.order - 1);
-    return {
-      ...p,
-      title: decodeHtmlEntities(p.title),
-      excerpt: decodeHtmlEntities(p.excerpt),
-      summary: decodeHtmlEntities(p.summary),
-      issueNum,
-      issueCode: `VOL.${String(issueNum).padStart(2, '0')}`
-    };
-  });
+  const mediaDir = path.join(ROOT_DIR, 'content', 'media');
+  site.resolvedBanner = (site.banner || '').trim() || detectDefaultMedia(mediaDir, 'banner');
+  site.resolvedAvatar = (site.avatar || '').trim() || detectDefaultMedia(mediaDir, 'avatar');
 
-  const grokSeriesPosts = posts
-    .filter((p) => p.series?.id === 'grok-build')
-    .sort((a, b) => (a.series?.part || 0) - (b.series?.part || 0));
-
-  // Reset dist/ cleanly
-  fs.rmSync(DIST_DIR, { recursive: true, force: true });
-  ensureDir(DIST_DIR);
-
-  const compiler = await createMarkdownCompiler();
-  const searchPosts = [];
-  const buildMetrics = { tables: 0, codeBlocks: 0, mermaids: 0, figures: 0, headings: 0 };
-
+  const mdRenderer = await createMarkdownRenderer();
   try {
-    const postBasePrefix = baseForDepth(2); // ../../ unless BASE_PATH is explicitly set
+    const postsDir = path.join(ROOT_DIR, 'content', 'posts');
+    const postFiles = fs
+      .readdirSync(postsDir)
+      .filter((f) => f.endsWith('.md'))
+      .sort();
 
-    for (let idx = 0; idx < posts.length; idx++) {
-      const post = posts[idx];
-      const mdPath = path.join(CONTENT_DIR, post.markdownPath);
-      const rawMd = fs.readFileSync(mdPath, 'utf8');
-      const bodyMd = stripFrontmatter(rawMd);
+    const posts = [];
+    for (const file of postFiles) {
+      const fullPath = path.join(postsDir, file);
+      const raw = fs.readFileSync(fullPath, 'utf8');
+      const { data: fm, body } = parseFrontmatter(raw);
+      if (fm.draft === true) continue;
 
-      const compiled = compiler.renderPost(bodyMd, post, postBasePrefix);
-      buildMetrics.tables += compiled.stats.tables;
-      buildMetrics.codeBlocks += compiled.stats.codeBlocks;
-      buildMetrics.mermaids += compiled.stats.mermaids;
-      buildMetrics.figures += compiled.stats.figures;
-      buildMetrics.headings += compiled.headings.length;
-
-      // Determine adjacent prev/next monographs (chronological within Grok Build, issue-ordered otherwise)
-      let prevPost = null;
-      let nextPost = null;
-      if (post.series?.id === 'grok-build') {
-        const sIdx = grokSeriesPosts.findIndex((p) => p.slug === post.slug);
-        prevPost = sIdx > 0 ? grokSeriesPosts[sIdx - 1] : null;
-        nextPost = sIdx < grokSeriesPosts.length - 1 ? grokSeriesPosts[sIdx + 1] : posts[idx - 1] || null;
-      } else {
-        prevPost = posts[idx + 1] || null; // older issue
-        nextPost = posts[idx - 1] || null; // newer issue
-      }
-
-      const pageBody = renderPostPage({
-        post,
-        renderedHtml: compiled.html,
-        headings: compiled.headings,
-        prevPost,
-        nextPost,
-        grokSeriesPosts,
-        basePrefix: postBasePrefix
+      const slug = String(fm.slug || file.replace(/\.md$/i, '')).trim();
+      const title = decodeHtmlEntities(String(fm.title || slug)).trim();
+      const category = decodeHtmlEntities(String(fm.category || '随笔')).trim() || '随笔';
+      const tags = Array.isArray(fm.tags)
+        ? fm.tags.map((t) => decodeHtmlEntities(String(t)).trim()).filter(Boolean)
+        : [];
+      const cover = typeof fm.cover === 'string' ? fm.cover.trim() : '';
+      const dateInfo = normalizeDate(fm, fullPath);
+      const stats = countWords(body);
+      const readingTimeMinutes =
+        Number.isFinite(Number(fm.readingTimeMinutes)) && Number(fm.readingTimeMinutes) > 0
+          ? Math.round(Number(fm.readingTimeMinutes))
+          : stats.readingTimeMinutes;
+      const excerpt = cleanExcerpt(fm.description || fm.excerpt, body, 140, {
+        preferBody: Boolean(fm.sourceUrl),
       });
+      const rendered = mdRenderer.render(body, { root: '../../' });
 
-      const fullHtml = renderLayout({
-        title: `${post.issueCode} · ${post.title}`,
-        description: post.summary || post.excerpt,
-        basePrefix: postBasePrefix,
-        pageType: 'post',
-        postSlug: post.slug,
-        issueCode: post.issueCode,
-        readingMinutes: post.readingTimeMinutes,
-        bodyHtml: pageBody,
-        author
-      });
-
-      const outDir = path.join(DIST_DIR, 'posts', post.slug);
-      ensureDir(outDir);
-      fs.writeFileSync(path.join(outDir, 'index.html'), fullHtml, 'utf8');
-
-      searchPosts.push({
-        id: post.id,
-        order: post.order,
-        issueCode: post.issueCode,
-        slug: post.slug,
-        url: `posts/${post.slug}/`,
-        title: post.title,
-        date: post.date,
-        dateOnly: post.dateOnly,
-        excerpt: post.excerpt,
-        summary: post.summary,
-        tags: post.tags,
-        series: post.series,
-        charCount: post.charCount,
-        readingTimeMinutes: post.readingTimeMinutes,
-        counts: post.counts,
-        headings: compiled.headings
+      posts.push({
+        slug,
+        title,
+        category,
+        tags,
+        cover,
+        excerpt,
+        ...dateInfo,
+        cjkCount: stats.cjkCount,
+        enWordCount: stats.enWordCount,
+        wordCount: stats.wordCount,
+        wordCountLabel: `${stats.wordCount.toLocaleString('en-US')} 字`,
+        readingTimeMinutes,
+        html: rendered.html,
+        toc: rendered.toc,
+        allHeadings: rendered.allHeadings,
       });
     }
 
-    // Homepage (dist/index.html)
-    const rootBase = baseForDepth(0);
-    const homeHtml = renderLayout({
-      title: 'Agent Harness 解析手记',
-      description: author.bio,
-      basePrefix: rootBase,
-      pageType: 'home',
-      bodyHtml: renderHomePage({ posts, totals: manifest.totals, author, basePrefix: rootBase }),
-      author
-    });
-    fs.writeFileSync(path.join(DIST_DIR, 'index.html'), homeHtml, 'utf8');
+    posts.sort((a, b) => b.timestamp - a.timestamp || a.slug.localeCompare(b.slug));
 
-    // 404 Page (dist/404.html)
-    const notFoundHtml = renderLayout({
-      title: '404 SIGNAL LOST',
-      description: 'Requested monograph dossier could not be found.',
-      basePrefix: rootBase,
-      pageType: '404',
-      bodyHtml: renderNotFoundPage({ basePrefix: rootBase }),
-      author
-    });
-    fs.writeFileSync(path.join(DIST_DIR, '404.html'), notFoundHtml, 'utf8');
+    const categories = buildTaxonomyCounts(posts, (p) => [p.category]);
+    const tags = buildTaxonomyCounts(posts, (p) => p.tags);
 
-    // Search index, RSS feed, .nojekyll
-    fs.writeFileSync(
-      path.join(DIST_DIR, 'search-index.json'),
-      JSON.stringify({ generatedAt: new Date().toISOString(), totals: manifest.totals, posts: searchPosts }, null, 2),
-      'utf8'
+    // Clean dist/
+    fs.rmSync(DIST_DIR, { recursive: true, force: true });
+    fs.mkdirSync(DIST_DIR, { recursive: true });
+
+    // Copy styles, JS, article images, and optional custom media (excluding README.md)
+    copyDirRecursive(path.join(ROOT_DIR, 'src', 'styles'), path.join(DIST_DIR, 'assets', 'styles'));
+    copyDirRecursive(path.join(ROOT_DIR, 'src', 'js'), path.join(DIST_DIR, 'assets', 'js'));
+    copyDirRecursive(
+      path.join(ROOT_DIR, 'content', 'assets', 'images'),
+      path.join(DIST_DIR, 'assets', 'images')
     );
-    fs.writeFileSync(path.join(DIST_DIR, 'rss.xml'), buildRssXml(posts, author), 'utf8');
-    fs.writeFileSync(path.join(DIST_DIR, '.nojekyll'), '', 'utf8');
+    copyDirRecursive(
+      mediaDir,
+      path.join(DIST_DIR, 'media'),
+      (name) => name.toLowerCase() !== 'readme.md'
+    );
 
-    // Copy local static assets (images, art, styles, js)
-    const imgCount = copyDirRecursive(path.join(CONTENT_DIR, 'assets', 'images'), path.join(DIST_DIR, 'assets', 'images'));
-    const artCount = copyDirRecursive(path.join(SRC_DIR, 'assets', 'art'), path.join(DIST_DIR, 'assets', 'art'));
-    const cssCount = copyDirRecursive(path.join(SRC_DIR, 'styles'), path.join(DIST_DIR, 'assets', 'styles'));
-    const jsCount = copyDirRecursive(path.join(SRC_DIR, 'js'), path.join(DIST_DIR, 'assets', 'js'));
+    // Render pages
+    writeOut('index.html', renderHomePage({ site, posts, categories, tags, root: './' }));
+    writeOut('archives/index.html', renderArchivesPage({ site, posts, categories, tags, root: '../' }));
+    writeOut(
+      'categories/index.html',
+      renderTaxonomyPage({ kind: 'categories', site, posts, categories, tags, root: '../' })
+    );
+    writeOut(
+      'tags/index.html',
+      renderTaxonomyPage({ kind: 'tags', site, posts, categories, tags, root: '../' })
+    );
 
-    const elapsed = (performance.now() - t0).toFixed(0);
-    console.log(`[TOKAMAK // BUILD] Completed in ${elapsed}ms (BASE_PATH=${EXPLICIT_BASE || 'relative'})`);
-    console.log(`  Routes   : index.html, 404.html, ${posts.length} posts, search-index.json, rss.xml, .nojekyll`);
-    console.log(`  Content  : ${buildMetrics.headings} headings, ${buildMetrics.tables} tables, ${buildMetrics.codeBlocks} code blocks, ${buildMetrics.mermaids} Mermaid SVGs, ${buildMetrics.figures} diagram figs`);
-    console.log(`  Assets   : ${imgCount} diagrams, ${artCount} bespoke art, ${cssCount} stylesheets, ${jsCount} JS modules`);
+    // About page
+    const aboutPath = path.join(ROOT_DIR, 'content', 'about.md');
+    let aboutTitle = '关于';
+    let aboutDesc = `关于 ${site.title}`;
+    let aboutHtml = '<p>你好，这里是个人博客。</p>';
+    if (fs.existsSync(aboutPath)) {
+      const { data: afm, body: abody } = parseFrontmatter(fs.readFileSync(aboutPath, 'utf8'));
+      aboutTitle = decodeHtmlEntities(String(afm.title || '关于'));
+      aboutDesc = decodeHtmlEntities(String(afm.description || aboutDesc));
+      aboutHtml = mdRenderer.render(abody, { root: '../' }).html;
+    }
+    writeOut(
+      'about/index.html',
+      renderAboutPage({ site, posts, categories, tags, aboutTitle, aboutDesc, aboutHtml, root: '../' })
+    );
+
+    // Post pages
+    for (let i = 0; i < posts.length; i += 1) {
+      const post = posts[i];
+      const prevPost = i > 0 ? posts[i - 1] : null;
+      const nextPost = i < posts.length - 1 ? posts[i + 1] : null;
+      writeOut(
+        `posts/${post.slug}/index.html`,
+        renderPostPage({ site, post, prevPost, nextPost, root: '../../' })
+      );
+    }
+
+    // 404, search index, RSS, .nojekyll
+    writeOut('404.html', renderNotFoundPage({ site, root: './' }));
+    const searchIndex = posts.map((p) => ({
+      slug: p.slug,
+      url: `posts/${p.slug}/`,
+      title: p.title,
+      date: p.dateShort,
+      category: p.category,
+      tags: p.tags,
+      excerpt: p.excerpt,
+      headings: p.allHeadings.map((h) => h.text),
+    }));
+    writeOut('search-index.json', JSON.stringify(searchIndex, null, 2));
+    writeOut('rss.xml', buildRssXml(site, posts));
+    writeOut('.nojekyll', '');
+
+    const elapsed = Date.now() - startMs;
+    console.log(
+      `Built ${posts.length} posts, ${categories.length} categories, ${tags.length} tags into dist/ (${elapsed}ms)`
+    );
   } finally {
-    compiler.dispose();
+    mdRenderer.dispose();
   }
 }
 
-build().catch((err) => {
-  console.error('[TOKAMAK // BUILD] FATAL:', err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  build().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

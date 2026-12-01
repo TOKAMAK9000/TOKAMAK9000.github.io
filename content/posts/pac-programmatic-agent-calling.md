@@ -9,12 +9,12 @@ author: "tokamak9000"
 sourceUrl: "https://www.cnblogs.com/tokamak9000/p/23840559"
 excerpt: "PAC（Programmatic Agent Calling）是一种编排 Agent 的通用设计：把任务的主流程写成一段脚本，脚本里每一处需要读文档、做判断的地方，直接调用一个 Agent。运行时在底下记录每一次调用；万一进程中途挂了，从头重放一遍脚本，已经完成的调用直接取记录跳过，没做完的接着跑。"
 summary: "Introduces PAC (Programmatic Agent Calling), a Starlark-based durable orchestration design with four primitives (agent, llm, tool, map) and record-and-replay recovery for reliable agent workflows."
+category: "技术笔记"
 tags:
-  - "Agent Orchestration"
+  - "Agent"
   - "PAC"
   - "Starlark"
-  - "Durable Execution"
-  - "Workflow"
+  - "工作流"
 readingTimeMinutes: 15
 charCount: 9585
 cjkCharCount: 5211

@@ -1,61 +1,56 @@
-# TOKAMAK // PRESS — 托卡马克手记
+# tokamak9000 个人博客
 
-**Live Site:** [https://tokamak9000.github.io/](https://tokamak9000.github.io/)
+一个简洁清爽的静态个人博客（[tokamak9000.github.io](https://tokamak9000.github.io/)），采用原生 Node.js 构建，支持主题色相自由调节、明暗模式、中文全文搜索、霞鹜文楷阅读字体切换与响应式排版。
 
-100% bespoke Japanese ACG editorial technical blog built from scratch for **tokamak9000** — uniting studio cel-shaded editorial art direction (*MAGI-PRESS × Shōnen Technical Doujinshi*), a custom zero-bundler **2026 W3C `html-in-canvas` WebGL2 engine**, and museum-grade long-form reading ergonomics.
+## 快速开始
 
-## Archived Monographs (8 Issues · 127k+ Chars · 48 Tables · 2 Mermaid Flowcharts)
-
-| Issue | Date | Title |
-|---|---|---|
-| `VOL.08` | 2026-12-01 | PAC：程序化的 Agent 编排 |
-| `VOL.07` | 2026-11-19 | 富有扩展性的 agent harness 设计指南 |
-| `VOL.06` | 2026-10-15 | 四个 Agent Harness 深度对比：pi、DeepSeek Harness、Grok Build、Codex *(48.1k chars · 59 sections)* |
-| `VOL.05` | 2026-09-24 | Grok bot 是怎样工作的 |
-| `VOL.04` | 2026-08-25 | Grok Build 是如何工作的（四）：工具表的决定和 sub agents 调度 *(18 tables · 2 Mermaid diagrams)* |
-| `VOL.03` | 2026-08-05 | Grok Build 是如何工作的（三）：compact 与会话减负 |
-| `VOL.02` | 2026-08-05 | Grok Build 是如何工作的（二）：模型调用 |
-| `VOL.01` | 2026-08-05 | Grok Build 是如何工作的（一）：三层循环 |
-
-Migrated with 100% character-for-character fidelity and locally archived same-origin diagrams from [cnblogs.com/tokamak9000](https://www.cnblogs.com/tokamak9000).
-
-## 2026 W3C `html-in-canvas` Architecture
-
-Static semantic HTML is authored normally inside `[data-hic-stage]` containers (zero blank-canvas risk, full SEO & accessibility) and progressively upgraded at runtime:
-
-- **Tier 1 — Native W3C `html-in-canvas` (Chrome & Edge 157+, zero flags):** Mounts `<canvas content="drawable">` with `[drawable]` subtrees, uploads live DOM snapshots via `gl.texElementSubImage2D` (pre-allocated with `getElementImageDefaultSize`), drives `onpaint` / `requestPaint()`, and synchronizes 1:1 clickable links, selection, and accessibility via `updateElementGeometry`.
-- **Tier 2 — Seamless Fallback (Safari / Firefox / `?hic=fallback`):** Keeps live semantic DOM visible in-place layered with synchronized WebGL2 plasma particles, CSS 3D spring tilt, SVG ink filters, and WebGL2 ink-slash transitions.
-- **6 Interactive Set-Pieces & 3-Mode FX Deck (`CINEMA` / `OVERDRIVE` / `PAPER`):**
-  1. Hero Atelier stage with toroidal plasma particles colliding with live DOM bounds.
-  2. Unified-canvas 3D spring manga archive cards with radial speedlines and Ben-Day halftone sheen.
-  3. 48×32 cylindrical manga page-curl SPA transition with toroidal ex-libris seal.
-  4. Kinetic anime chapter masthead reveal.
-  5. `MAKI-9000` Visual Novel commentary stage with raymarched Tokamak reactor and clickable section minimap.
-  6. Opt-in `OVERDRIVE` full-page shader lens using viewport-sliced `texElementSubImage2D` (`WebGLCopyElementImageConfig`) to render 48k-char articles cleanly within `MAX_TEXTURE_SIZE`, with a pointer-centered Toroidal Clarity Loupe (`Esc` or `O` restores crisp native DOM instantly).
-
-## Sacred Reading UX
-
-- Daylight Archival Washi (`PAPER-REACTOR`) default + Night Reactor (`MAGI-NIGHT`) toggle (`T`).
-- Sticky-header scroll frames with `[COPY TSV]` and `[⤢ EXPAND]` full-viewport inspection for all 48 tables.
-- Build-time `Shiki` syntax highlighting (`TOKAMAK-SUMI`), pure-SVG build-time Mermaid diagrams, pan-and-zoom lightbox for ultra-high-resolution blueprints, 59-section sticky TOC scroll-spy, and `⌘K` / `/` instant search across all 202 headings.
-
-## Local Development & Verification
-
-Requires **Node.js >= 20** (`npm ci` installs only `markdown-it`, `shiki`, and `playwright-core`).
+需要 **Node.js >= 20**：
 
 ```bash
-npm ci                 # Install deterministic dependencies
-npm run build          # Compile static site into dist/
-npm run verify:content # Verify 100% content fidelity, tables, headings & anti-slop CSS
-npm run serve          # Preview locally at http://127.0.0.1:4173/
+npm ci                 # 安装依赖
+npm run build          # 构建静态站点到 dist/
+npm run serve          # 本地预览 http://127.0.0.1:4173/
+npm run verify:content # 校验文章内容完整性与链接有效性
 ```
 
-Subpath preview is also supported:
+也支持子路径预览：
 
 ```bash
-node src/ssg/serve.mjs --port 4173 --base /tokamak-preview/
+node src/ssg/serve.mjs --port 4173 --base /blog/
 ```
 
-## Deployment
+## 写一篇新文章
 
-Automated via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) using GitHub Actions (`actions/deploy-pages`) on every push to `main`.
+在 `content/posts/` 下新建任意 `.md` 文件（例如 `content/posts/2026-12-my-note.md`），写好 Frontmatter 和正文即可，无需手动登记索引：
+
+```markdown
+---
+title: "文章标题"
+date: "2026-12-05 20:30"
+category: "技术笔记"
+tags:
+  - "Agent"
+  - "笔记"
+cover: "media/optional-cover.jpg"
+---
+
+这里开始写正文内容……
+```
+
+- `slug` 省略时会自动使用文件名。
+- `excerpt`、字数统计与预计阅读时间省略时会自动根据正文生成。
+- `cover` 为可选项，不填时首页会自动展示简洁的无封面卡片。
+
+## 更换头图与头像
+
+把图片放进 `content/media/` 目录即可：
+
+- `content/media/banner.jpg`（支持 `.jpg`/`.png`/`.webp`/`.avif`）：自动作为顶部头图。
+- `content/media/avatar.jpg`：自动作为侧边栏头像。
+- 可在 `site.config.json` 中填写 `bannerCredit` 标注画师署名，或修改 `defaultHue` 更改默认主题色相。
+
+更多说明见 [content/media/README.md](content/media/README.md)。
+
+## 部署到 GitHub Pages
+
+项目已配置 `.github/workflows/deploy.yml`：每次推送到 `main` 分支后，GitHub Actions 会自动执行 `npm run build`、`npm run verify:content` 并将 `dist/` 发布到 GitHub Pages。

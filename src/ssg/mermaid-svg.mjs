@@ -1,7 +1,6 @@
 /**
- * TOKAMAK // PRESS — Build-Time Pure-SVG Mermaid Flowchart Renderer
- * Zero headless browser dependency, zero <foreignObject>, 100% same-origin
- * vector SVG themed strictly to PAPER-REACTOR / MAGI-NIGHT CSS tokens.
+ * Deterministic build-time Mermaid flowchart/graph -> responsive inline SVG renderer.
+ * Produces pure SVG (<text>/<tspan>, zero <foreignObject>) styled with CSS custom properties.
  */
 
 function escapeXml(str) {
@@ -9,348 +8,448 @@ function escapeXml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-function charVisualWidth(ch) {
+function charWidth(ch, fontSize) {
   const code = ch.codePointAt(0);
   if (
     (code >= 0x2e80 && code <= 0x9fff) ||
     (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe30 && code <= 0xfe4f) ||
     (code >= 0xff00 && code <= 0xffef) ||
     (code >= 0x3000 && code <= 0x303f)
   ) {
-    return 13.4;
+    return fontSize * 1.02;
   }
-  if (ch === ' ') return 4.2;
-  return 7.6;
+  if (ch === ' ') return fontSize * 0.34;
+  if ('ilI1.,:;|!\'`()[]{}'.includes(ch)) return fontSize * 0.36;
+  if ('mwMW@#%&'.includes(ch)) return fontSize * 0.78;
+  return fontSize * 0.56;
 }
 
-function measureText(str) {
+function measureLine(text, fontSize) {
   let w = 0;
-  for (const ch of str) w += charVisualWidth(ch);
+  for (const ch of text) w += charWidth(ch, fontSize);
   return w;
 }
 
-function wrapLabel(text, maxWidthPx) {
-  const lines = [];
-  let cur = '';
-  let curW = 0;
-  for (const ch of text.trim()) {
-    const cw = charVisualWidth(ch);
-    if (curW + cw > maxWidthPx && cur.length > 0) {
-      // Break nicely at spaces or punctuation if near end
-      const breakIdx = Math.max(cur.lastIndexOf(' '), cur.lastIndexOf('，'), cur.lastIndexOf('。'));
-      if (breakIdx > Math.floor(cur.length * 0.45)) {
-        lines.push(cur.slice(0, breakIdx + 1).trim());
-        cur = cur.slice(breakIdx + 1).trimStart() + ch;
-        curW = measureText(cur);
-      } else {
-        lines.push(cur.trim());
-        cur = ch === ' ' ? '' : ch;
-        curW = measureText(cur);
-      }
-    } else {
-      cur += ch;
-      curW += cw;
+function findNaturalBreak(text, minWidth, fontSize) {
+  const breakChars = new Set(['。', '！', '？', '，', '；', '：', '、', ' ']);
+  let lastIdx = -1;
+  let accW = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    accW += charWidth(ch, fontSize);
+    if (breakChars.has(ch) && accW >= minWidth && i < text.length - 1) {
+      lastIdx = i + 1;
     }
   }
-  if (cur.trim()) lines.push(cur.trim());
+  return lastIdx;
+}
+
+function wrapText(text, maxWidth, fontSize) {
+  const rawLines = String(text).split(/\r?\n|<br\s*\/?>/i);
+  const lines = [];
+  for (const raw of rawLines) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    let cur = '';
+    let curW = 0;
+    const tokens = trimmed.match(/[A-Za-z0-9_.-]+|\s+|./gu) || [];
+    for (const tok of tokens) {
+      const tokW = measureLine(tok, fontSize);
+      if (cur && curW + tokW > maxWidth) {
+        const breakAt = findNaturalBreak(cur, maxWidth * 0.36, fontSize);
+        if (breakAt > 0) {
+          lines.push(cur.slice(0, breakAt).trim());
+          cur = (cur.slice(breakAt) + tok).trimStart();
+        } else {
+          lines.push(cur.trim());
+          cur = tok.trimStart();
+        }
+        curW = measureLine(cur, fontSize);
+      } else {
+        cur += tok;
+        curW += tokW;
+      }
+    }
+    if (cur.trim()) lines.push(cur.trim());
+  }
   return lines.length ? lines : [''];
 }
 
-function parseNodeToken(token, nodes) {
-  const clean = token.trim();
-  const match = clean.match(/^([A-Za-z0-9_-]+)\s*(?:(\["([^"]*)"\]|\{"([^"]*)"\}|\("([^"]*)"\)|\[([^\]]*)\]|\{([^}]*)\}|\(([^)]*)\)))?$/);
-  if (!match) {
-    return clean;
+function stripQuotes(s) {
+  const t = s.trim();
+  if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) {
+    return t.slice(1, -1);
   }
-  const id = match[1];
-  const rawShape = match[2] || '';
-  const label = match[3] ?? match[4] ?? match[5] ?? match[6] ?? match[7] ?? match[8] ?? null;
-  let shape = 'box';
-  if (rawShape.startsWith('{')) shape = 'decision';
-  else if (rawShape.startsWith('(')) shape = 'pill';
-
-  if (!nodes.has(id)) {
-    nodes.set(id, { id, label: label ?? id, shape });
-  } else if (label !== null) {
-    const prev = nodes.get(id);
-    prev.label = label;
-    prev.shape = shape;
-  }
-  return id;
+  return t;
 }
 
-export function parseMermaidFlowchart(source) {
-  const lines = source
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('%%'));
+function parseNodeToken(token) {
+  const s = token.trim();
+  const patterns = [
+    { re: /^([A-Za-z0-9_-]+)\(\[([\s\S]+)\]\)$/, shape: 'stadium' },
+    { re: /^([A-Za-z0-9_-]+)\(\(([\s\S]+)\)\)$/, shape: 'circle' },
+    { re: /^([A-Za-z0-9_-]+)\{([\s\S]+)\}$/, shape: 'diamond' },
+    { re: /^([A-Za-z0-9_-]+)\[([\s\S]+)\]$/, shape: 'rect' },
+    { re: /^([A-Za-z0-9_-]+)\(([\s\S]+)\)$/, shape: 'round' },
+  ];
+  for (const { re, shape } of patterns) {
+    const m = s.match(re);
+    if (m) return { id: m[1], label: stripQuotes(m[2]), shape };
+  }
+  const bare = s.match(/^([A-Za-z0-9_-]+)$/);
+  if (bare) return { id: bare[1], label: null, shape: null };
+  return null;
+}
 
+function parseMermaidFlowchart(source) {
+  const rawLines = source.split(/\r?\n/);
   let direction = 'TD';
   const nodes = new Map();
   const edges = [];
 
-  for (const line of lines) {
-    const dirMatch = line.match(/^(?:flowchart|graph)\s+(TD|TB|LR|RL|BT)\b/i);
+  const ensureNode = (parsed) => {
+    if (!parsed) return null;
+    const existing = nodes.get(parsed.id);
+    if (!existing) {
+      const node = {
+        id: parsed.id,
+        label: parsed.label ?? parsed.id,
+        shape: parsed.shape ?? 'rect',
+      };
+      nodes.set(parsed.id, node);
+      return node;
+    }
+    if (parsed.label !== null) existing.label = parsed.label;
+    if (parsed.shape !== null) existing.shape = parsed.shape;
+    return existing;
+  };
+
+  for (const raw of rawLines) {
+    const line = raw.trim().replace(/;$/, '');
+    if (!line || line.startsWith('%%')) continue;
+    const dirMatch = line.match(/^(?:flowchart|graph)\s+(TD|TB|BT|LR|RL)\b/i);
     if (dirMatch) {
       direction = dirMatch[1].toUpperCase();
       continue;
     }
-    const edgeMatch = line.match(/^(.+?)\s*--(?:>|\.\->|==>)\s*(?:\|\s*"?([^"|]+)"?\s*\|\s*)?(.+)$/);
-    if (edgeMatch) {
-      const from = parseNodeToken(edgeMatch[1], nodes);
-      const label = edgeMatch[2] ? edgeMatch[2].trim() : '';
-      const to = parseNodeToken(edgeMatch[3], nodes);
-      edges.push({ from, to, label });
+    if (/^(?:subgraph|end|classDef|class|style|linkStyle|click)\b/.test(line)) continue;
+
+    // Match edge syntax: left -->|label| right  OR  left -- label --> right  OR  left --> right
+    const edgeRe = /^(.+?)\s*(?:-->|-\.->|==>)(?:\|([^|]+)\|)?\s*(.+)$/;
+    const edgeLabelRe = /^(.+?)\s*--\s*([^-][^>]*?)\s*-->\s*(.+)$/;
+    let em = line.match(edgeRe);
+    let leftStr, labelStr, rightStr;
+    if (em) {
+      [, leftStr, labelStr, rightStr] = em;
+    } else {
+      em = line.match(edgeLabelRe);
+      if (em) [, leftStr, labelStr, rightStr] = em;
+    }
+
+    if (em) {
+      const from = ensureNode(parseNodeToken(leftStr));
+      const to = ensureNode(parseNodeToken(rightStr));
+      if (from && to) {
+        edges.push({
+          from: from.id,
+          to: to.id,
+          label: labelStr ? stripQuotes(labelStr) : '',
+        });
+      }
       continue;
     }
-    parseNodeToken(line, nodes);
+
+    const solo = parseNodeToken(line);
+    if (solo) ensureNode(solo);
   }
 
-  return { direction, nodes: [...nodes.values()], edges };
+  return { direction, nodes, edges };
 }
 
-function computeNodeMetrics(node) {
-  const maxTextW = node.shape === 'decision' ? 210 : 230;
-  const lines = wrapLabel(node.label, maxTextW);
-  const longest = Math.max(...lines.map(measureText), 72);
-  const padX = node.shape === 'decision' ? 34 : 24;
-  const padY = 14;
-  const lineH = 20;
-  const w = Math.max(136, Math.ceil(longest + padX * 2));
-  const h = Math.max(46, lines.length * lineH + padY * 2);
-  return { ...node, lines, w, h, lineH };
+function measureGraphElements(nodes, edges) {
+  const nodeFont = 13.5;
+  const nodeLineH = 20;
+  const edgeFont = 12;
+  const edgeLineH = 17;
+
+  for (const node of nodes.values()) {
+    const isDiamond = node.shape === 'diamond';
+    const maxW = isDiamond ? 155 : 225;
+    node.lines = wrapText(node.label, maxW, nodeFont);
+    const textW = Math.max(...node.lines.map((l) => measureLine(l, nodeFont)), 48);
+    const textH = node.lines.length * nodeLineH;
+    node.textW = textW;
+    node.textH = textH;
+    node.fontSize = nodeFont;
+    node.lineH = nodeLineH;
+
+    if (isDiamond) {
+      const rw = textW / 2 + 12;
+      const rh = textH / 2 + 8;
+      // Ensure corners of [-rw, rw] x [-rh, rh] stay strictly inside diamond |x|/hw + |y|/hh <= 1
+      const hw = Math.ceil(rw * 1.48 + rh * 0.95 + 14);
+      const hh = Math.ceil(rh * 1.55 + 18);
+      node.w = hw * 2;
+      node.h = hh * 2;
+    } else {
+      node.w = Math.ceil(Math.max(120, textW + 34));
+      node.h = Math.ceil(Math.max(44, textH + 22));
+    }
+  }
+
+  for (const edge of edges) {
+    if (edge.label) {
+      edge.lines = wrapText(edge.label, 165, edgeFont);
+      const tw = Math.max(...edge.lines.map((l) => measureLine(l, edgeFont)), 24);
+      const th = edge.lines.length * edgeLineH;
+      edge.labelW = Math.ceil(tw + 18);
+      edge.labelH = Math.ceil(th + 10);
+    } else {
+      edge.lines = [];
+      edge.labelW = 0;
+      edge.labelH = 0;
+    }
+    edge.fontSize = edgeFont;
+    edge.lineH = edgeLineH;
+  }
 }
 
-function layoutGraph(parsed) {
-  const nodeMap = new Map();
-  for (const n of parsed.nodes) {
-    nodeMap.set(n.id, { ...computeNodeMetrics(n), children: [], parents: [], rank: 0 });
+function layoutTopDown(nodes, edges) {
+  const childrenMap = new Map();
+  const parentCount = new Map();
+  for (const id of nodes.keys()) {
+    childrenMap.set(id, []);
+    parentCount.set(id, 0);
   }
-  for (const e of parsed.edges) {
-    const u = nodeMap.get(e.from);
-    const v = nodeMap.get(e.to);
-    if (u && v) {
-      u.children.push({ to: v, edge: e });
-      v.parents.push(u);
+  for (const edge of edges) {
+    childrenMap.get(edge.from)?.push(edge);
+    parentCount.set(edge.to, (parentCount.get(edge.to) || 0) + 1);
+  }
+
+  const roots = [...nodes.keys()].filter((id) => parentCount.get(id) === 0);
+  if (roots.length === 0 && nodes.size > 0) roots.push([...nodes.keys()][0]);
+
+  const gapX = 40;
+  const visitedTree = new Set();
+
+  function computeTreeMetrics(id, rank) {
+    visitedTree.add(id);
+    const node = nodes.get(id);
+    node.rank = rank;
+    const out = (childrenMap.get(id) || []).filter((e) => !visitedTree.has(e.to));
+    node.treeChildren = out;
+    if (out.length === 0) {
+      node.subtreeW = node.w;
+      return node.subtreeW;
     }
+    let totalW = 0;
+    out.forEach((e, idx) => {
+      const cw = computeTreeMetrics(e.to, rank + 1);
+      const minEdgeSlot = e.labelW ? Math.max(cw, e.labelW + 16) : cw;
+      totalW += minEdgeSlot;
+      if (idx > 0) totalW += gapX;
+    });
+    node.subtreeW = Math.max(node.w, totalW);
+    return node.subtreeW;
   }
 
-  const roots = [...nodeMap.values()].filter((n) => n.parents.length === 0);
-  const startNodes = roots.length ? roots : [...nodeMap.values()].slice(0, 1);
-
-  // Assign ranks via BFS / longest path (guarded against cycles)
-  const queue = [...startNodes];
-  const visitCount = new Map();
-  while (queue.length) {
-    const cur = queue.shift();
-    for (const { to } of cur.children) {
-      const nextRank = cur.rank + 1;
-      const seen = visitCount.get(to.id) || 0;
-      if (nextRank > to.rank && seen < parsed.nodes.length + 2) {
-        to.rank = nextRank;
-        visitCount.set(to.id, seen + 1);
-        queue.push(to);
-      }
-    }
+  roots.forEach((r) => {
+    if (!visitedTree.has(r)) computeTreeMetrics(r, 0);
+  });
+  for (const id of nodes.keys()) {
+    if (!visitedTree.has(id)) computeTreeMetrics(id, 0);
   }
 
-  // Spanning tree children for tidy horizontal allocation
-  const H_GAP = 36;
-  const V_GAP = 64;
-  const PAD = 34;
-  const claimed = new Set(startNodes.map((n) => n.id));
-  const treeChildren = new Map();
-  for (const n of nodeMap.values()) treeChildren.set(n.id, []);
-
-  const bfsOrder = [...startNodes];
-  for (let i = 0; i < bfsOrder.length; i++) {
-    const cur = bfsOrder[i];
-    for (const { to } of cur.children) {
-      if (!claimed.has(to.id)) {
-        claimed.add(to.id);
-        treeChildren.get(cur.id).push(to);
-        bfsOrder.push(to);
-      }
-    }
+  // Compute rank heights and vertical gaps (accounting for edge labels between ranks)
+  const rankMaxH = new Map();
+  const rankEdgeH = new Map();
+  for (const node of nodes.values()) {
+    rankMaxH.set(node.rank, Math.max(rankMaxH.get(node.rank) || 0, node.h));
   }
-
-  // Compute subtree widths bottom-up
-  const subW = new Map();
-  function calcSubWidth(node) {
-    const kids = treeChildren.get(node.id) || [];
-    if (!kids.length) {
-      subW.set(node.id, node.w);
-      return node.w;
-    }
-    const kidsTotal = kids.reduce((sum, k) => sum + calcSubWidth(k), 0) + H_GAP * (kids.length - 1);
-    const total = Math.max(node.w, kidsTotal);
-    subW.set(node.id, total);
-    return total;
+  for (const edge of edges) {
+    const r = nodes.get(edge.from)?.rank ?? 0;
+    rankEdgeH.set(r, Math.max(rankEdgeH.get(r) || 0, edge.labelH));
   }
-
-  // Rank max heights
-  const rankHeights = new Map();
-  for (const n of nodeMap.values()) {
-    rankHeights.set(n.rank, Math.max(rankHeights.get(n.rank) || 0, n.h));
-  }
-  const maxRank = Math.max(0, ...[...nodeMap.values()].map((n) => n.rank));
+  const maxRank = Math.max(0, ...[...nodes.values()].map((n) => n.rank));
   const rankY = new Map();
-  let curY = PAD + 26; // leave room for top blueprint header strip
-  for (let r = 0; r <= maxRank; r++) {
-    rankY.set(r, curY);
-    curY += (rankHeights.get(r) || 50) + V_GAP;
+  let curY = 28;
+  for (let r = 0; r <= maxRank; r += 1) {
+    const h = rankMaxH.get(r) || 44;
+    rankY.set(r, curY + h / 2);
+    const edgeSpace = Math.max(54, (rankEdgeH.get(r) || 0) + 42);
+    curY += h + edgeSpace;
   }
 
-  // Place nodes recursively
-  function placeSubtree(node, leftX) {
-    const totalW = subW.get(node.id) || node.w;
-    node.cx = leftX + totalW / 2;
-    node.x = node.cx - node.w / 2;
-    node.y = rankY.get(node.rank) + ((rankHeights.get(node.rank) || node.h) - node.h) / 2;
-    node.cy = node.y + node.h / 2;
+  function placeSubtree(id, leftX) {
+    const node = nodes.get(id);
+    const out = node.treeChildren || [];
+    node.cy = rankY.get(node.rank);
+    if (out.length === 0) {
+      node.cx = leftX + node.subtreeW / 2;
+      return;
+    }
+    const slots = out.map((e) => {
+      const child = nodes.get(e.to);
+      return Math.max(child.subtreeW, e.labelW ? e.labelW + 16 : 0);
+    });
+    const childrenSpan = slots.reduce((a, b) => a + b, 0) + gapX * (out.length - 1);
+    let cursor = leftX + Math.max(0, (node.subtreeW - childrenSpan) / 2);
+    out.forEach((e, idx) => {
+      const child = nodes.get(e.to);
+      const slotW = slots[idx];
+      placeSubtree(e.to, cursor + (slotW - child.subtreeW) / 2);
+      cursor += slotW + gapX;
+    });
+    const firstChild = nodes.get(out[0].to);
+    const lastChild = nodes.get(out[out.length - 1].to);
+    node.cx = (firstChild.cx + lastChild.cx) / 2;
+  }
 
-    const kids = treeChildren.get(node.id) || [];
-    if (!kids.length) return;
-    const kidsTotal = kids.reduce((s, k) => s + subW.get(k.id), 0) + H_GAP * (kids.length - 1);
-    let cursorX = node.cx - kidsTotal / 2;
-    for (const kid of kids) {
-      placeSubtree(kid, cursorX);
-      cursorX += subW.get(kid.id) + H_GAP;
+  let rootCursor = 28;
+  for (const r of roots) {
+    placeSubtree(r, rootCursor);
+    rootCursor += nodes.get(r).subtreeW + gapX * 1.5;
+  }
+}
+
+function renderTextLines(lines, cx, cy, fontSize, lineH, fill, weight = '500') {
+  const startY = cy - ((lines.length - 1) * lineH) / 2;
+  const tspans = lines
+    .map(
+      (line, idx) =>
+        `<tspan x="${cx.toFixed(1)}" y="${(startY + idx * lineH).toFixed(1)}">${escapeXml(line)}</tspan>`
+    )
+    .join('');
+  return `<text text-anchor="middle" dominant-baseline="central" font-size="${fontSize}" font-weight="${weight}" fill="${fill}" font-family="var(--font-sans, sans-serif)">${tspans}</text>`;
+}
+
+export function renderMermaidSvg(source, diagramIndex = 1) {
+  const { direction, nodes, edges } = parseMermaidFlowchart(source);
+  if (nodes.size === 0) {
+    return `<pre class="mermaid-fallback"><code>${escapeXml(source)}</code></pre>`;
+  }
+
+  measureGraphElements(nodes, edges);
+  layoutTopDown(nodes, edges);
+
+  const isHorizontal = direction === 'LR' || direction === 'RL';
+  if (isHorizontal) {
+    for (const n of nodes.values()) {
+      const oldCx = n.cx;
+      n.cx = n.cy * 1.45;
+      n.cy = oldCx * 0.72;
     }
   }
 
-  let rootCursor = PAD;
-  for (const r of startNodes) {
-    const rw = calcSubWidth(r);
-    placeSubtree(r, rootCursor);
-    rootCursor += rw + H_GAP;
+  // Compute edge geometry & label boxes first so viewBox wraps everything cleanly
+  const edgeDrawList = [];
+  for (const edge of edges) {
+    const from = nodes.get(edge.from);
+    const to = nodes.get(edge.to);
+    if (!from || !to) continue;
+
+    let x1 = from.cx;
+    let y1 = from.cy + from.h / 2;
+    let x2 = to.cx;
+    let y2 = to.cy - to.h / 2 - 4;
+    let pathD;
+    let lx;
+    let ly;
+
+    if (isHorizontal) {
+      x1 = from.cx + from.w / 2;
+      y1 = from.cy;
+      x2 = to.cx - to.w / 2 - 4;
+      y2 = to.cy;
+      const mx = (x1 + x2) / 2;
+      pathD = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${mx.toFixed(1)} ${y1.toFixed(1)}, ${mx.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      lx = mx;
+      ly = (y1 + y2) / 2;
+    } else if (from.shape === 'diamond' && Math.abs(to.cx - from.cx) > from.w * 0.34) {
+      const goRight = to.cx > from.cx;
+      x1 = goRight ? from.cx + from.w / 2 : from.cx - from.w / 2;
+      y1 = from.cy;
+      const elbowY = y1 + (y2 - y1) * 0.12;
+      pathD = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x2.toFixed(1)} ${y1.toFixed(1)}, ${x2.toFixed(1)} ${elbowY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      lx = x2;
+      ly = (from.cy + from.h / 2 + (to.cy - to.h / 2)) / 2;
+    } else {
+      const midY = (y1 + y2) / 2;
+      pathD = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      lx = (x1 + x2) / 2;
+      ly = midY;
+    }
+
+    edgeDrawList.push({ edge, pathD, lx, ly });
   }
 
-  const all = [...nodeMap.values()];
-  const minX = Math.min(...all.map((n) => n.x));
-  const shiftX = PAD - minX;
-  for (const n of all) {
-    n.x += shiftX;
-    n.cx += shiftX;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const expand = (x0, y0, x1, y1) => {
+    if (x0 < minX) minX = x0;
+    if (y0 < minY) minY = y0;
+    if (x1 > maxX) maxX = x1;
+    if (y1 > maxY) maxY = y1;
+  };
+  for (const n of nodes.values()) {
+    expand(n.cx - n.w / 2, n.cy - n.h / 2, n.cx + n.w / 2, n.cy + n.h / 2);
   }
-  const width = Math.ceil(Math.max(...all.map((n) => n.x + n.w)) + PAD);
-  const height = Math.ceil(Math.max(...all.map((n) => n.y + n.h)) + PAD);
+  for (const item of edgeDrawList) {
+    if (item.edge.labelW > 0) {
+      expand(
+        item.lx - item.edge.labelW / 2,
+        item.ly - item.edge.labelH / 2,
+        item.lx + item.edge.labelW / 2,
+        item.ly + item.edge.labelH / 2
+      );
+    }
+  }
 
-  return { nodeMap, nodes: all, edges: parsed.edges, width, height };
-}
+  const pad = 26;
+  const vx = Math.floor(minX - pad);
+  const vy = Math.floor(minY - pad);
+  const vw = Math.ceil(maxX - minX + pad * 2);
+  const vh = Math.ceil(maxY - minY + pad * 2);
+  const markerId = `mermaid-arrow-${diagramIndex}`;
 
-function renderNodeSvg(n) {
-  const { x, y, w, h, lines, lineH, shape } = n;
-  const startY = y + (h - (lines.length - 1) * lineH) / 2 + 4.5;
-  const textEls = lines
-    .map((line, i) => `<tspan x="${n.cx.toFixed(1)}" y="${(startY + i * lineH).toFixed(1)}">${escapeXml(line)}</tspan>`)
+  const edgeSvg = edgeDrawList
+    .map(({ edge, pathD, lx, ly }) => {
+      const lineEl = `<path d="${pathD}" fill="none" stroke="var(--primary)" stroke-opacity="0.72" stroke-width="1.75" stroke-linecap="round" marker-end="url(#${markerId})" />`;
+      if (!edge.lines.length) return lineEl;
+      const rx = (lx - edge.labelW / 2).toFixed(1);
+      const ry = (ly - edge.labelH / 2).toFixed(1);
+      const pill = `<rect x="${rx}" y="${ry}" width="${edge.labelW}" height="${edge.labelH}" rx="7" fill="var(--card-bg)" stroke="var(--primary)" stroke-opacity="0.28" stroke-width="1" />`;
+      const text = renderTextLines(edge.lines, lx, ly, edge.fontSize, edge.lineH, 'var(--ink-muted)', '500');
+      return `${lineEl}${pill}${text}`;
+    })
     .join('');
 
-  if (shape === 'decision') {
-    const notch = 16;
-    const pts = [
-      `${(x + notch).toFixed(1)},${y.toFixed(1)}`,
-      `${(x + w - notch).toFixed(1)},${y.toFixed(1)}`,
-      `${(x + w).toFixed(1)},${(y + h / 2).toFixed(1)}`,
-      `${(x + w - notch).toFixed(1)},${(y + h).toFixed(1)}`,
-      `${(x + notch).toFixed(1)},${(y + h).toFixed(1)}`,
-      `${x.toFixed(1)},${(y + h / 2).toFixed(1)}`
-    ].join(' ');
-    return `<g class="mm-node mm-node--decision" data-node-id="${escapeXml(n.id)}">
-      <polygon points="${pts}" transform="translate(3,3)" fill="var(--ink-primary, #141311)" opacity="0.18"/>
-      <polygon points="${pts}" fill="var(--bg-recessed, #ECE6D8)" stroke="var(--accent-vermilion, #D92B2B)" stroke-width="2"/>
-      <text text-anchor="middle" font-family="var(--font-body, sans-serif)" font-size="13" font-weight="700" fill="var(--ink-primary, #141311)">${textEls}</text>
-    </g>`;
-  }
+  const nodeSvg = [...nodes.values()]
+    .map((n) => {
+      const hw = n.w / 2;
+      const hh = n.h / 2;
+      let shapeEl;
+      if (n.shape === 'diamond') {
+        const pts = `${n.cx.toFixed(1)},${(n.cy - hh).toFixed(1)} ${(n.cx + hw).toFixed(1)},${n.cy.toFixed(1)} ${n.cx.toFixed(1)},${(n.cy + hh).toFixed(1)} ${(n.cx - hw).toFixed(1)},${n.cy.toFixed(1)}`;
+        shapeEl = `<polygon points="${pts}" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" />`;
+      } else if (n.shape === 'stadium' || n.shape === 'round') {
+        shapeEl = `<rect x="${(n.cx - hw).toFixed(1)}" y="${(n.cy - hh).toFixed(1)}" width="${n.w}" height="${n.h}" rx="${(hh).toFixed(1)}" fill="var(--card-bg)" stroke="var(--primary)" stroke-width="1.6" />`;
+      } else {
+        const isRoot = n.rank === 0;
+        const fill = isRoot ? 'var(--primary-soft)' : 'var(--card-bg)';
+        shapeEl = `<rect x="${(n.cx - hw).toFixed(1)}" y="${(n.cy - hh).toFixed(1)}" width="${n.w}" height="${n.h}" rx="10" fill="${fill}" stroke="var(--primary)" stroke-opacity="0.75" stroke-width="1.6" />`;
+      }
+      const textEl = renderTextLines(n.lines, n.cx, n.cy, n.fontSize, n.lineH, 'var(--ink)', n.rank === 0 ? '600' : '500');
+      return `<g class="mermaid-node">${shapeEl}${textEl}</g>`;
+    })
+    .join('');
 
-  // Chamfered architectural box
-  const ch = 10;
-  const pts = [
-    `${x.toFixed(1)},${y.toFixed(1)}`,
-    `${(x + w - ch).toFixed(1)},${y.toFixed(1)}`,
-    `${(x + w).toFixed(1)},${(y + ch).toFixed(1)}`,
-    `${(x + w).toFixed(1)},${(y + h).toFixed(1)}`,
-    `${x.toFixed(1)},${(y + h).toFixed(1)}`
-  ].join(' ');
-  const isRoot = n.parents.length === 0;
-  const fill = isRoot ? 'var(--ink-primary, #141311)' : 'var(--bg-surface, #FBF9F3)';
-  const textFill = isRoot ? 'var(--bg-surface, #FBF9F3)' : 'var(--ink-primary, #141311)';
-  const stroke = isRoot ? 'var(--accent-vermilion, #D92B2B)' : 'var(--rule-strong, #141311)';
-
-  return `<g class="mm-node mm-node--box" data-node-id="${escapeXml(n.id)}">
-    <polygon points="${pts}" transform="translate(3,3)" fill="var(--ink-primary, #141311)" opacity="0.22"/>
-    <polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
-    <text text-anchor="middle" font-family="var(--font-body, sans-serif)" font-size="13" font-weight="${isRoot ? '700' : '500'}" fill="${textFill}">${textEls}</text>
-  </g>`;
-}
-
-function renderEdgeSvg(edge, nodeMap, markerId) {
-  const u = nodeMap.get(edge.from);
-  const v = nodeMap.get(edge.to);
-  if (!u || !v) return '';
-
-  const x1 = u.cx;
-  const y1 = u.y + u.h;
-  const x2 = v.cx;
-  const y2 = v.y;
-  const midY = y1 + (y2 - y1) * 0.48;
-
-  const d = Math.abs(x1 - x2) < 1
-    ? `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${(y2 - 3).toFixed(1)}`
-    : `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x1.toFixed(1)} ${midY.toFixed(1)} L ${x2.toFixed(1)} ${midY.toFixed(1)} L ${x2.toFixed(1)} ${(y2 - 3).toFixed(1)}`;
-
-  let labelSvg = '';
-  if (edge.label) {
-    const lines = wrapLabel(edge.label, 190);
-    const maxW = Math.max(...lines.map(measureText), 32);
-    const lw = Math.ceil(maxW + 18);
-    const lh = lines.length * 16 + 8;
-    const lx = x2;
-    const ly = midY + (y2 - midY) * 0.46;
-    const firstY = ly - ((lines.length - 1) * 16) / 2 + 4;
-    const tspans = lines
-      .map((l, i) => `<tspan x="${lx.toFixed(1)}" y="${(firstY + i * 16).toFixed(1)}">${escapeXml(l)}</tspan>`)
-      .join('');
-    labelSvg = `<g class="mm-edge-label">
-      <rect x="${(lx - lw / 2).toFixed(1)}" y="${(ly - lh / 2).toFixed(1)}" width="${lw}" height="${lh}" fill="var(--bg-paper, #F5F1E8)" stroke="var(--accent-amber, #E07800)" stroke-width="1.25"/>
-      <text text-anchor="middle" font-family="var(--font-mono), var(--font-body)" font-size="11.5" font-weight="600" fill="var(--ink-primary, #141311)">${tspans}</text>
-    </g>`;
-  }
-
-  return `<g class="mm-edge">
-    <path d="${d}" fill="none" stroke="var(--rule-strong, #141311)" stroke-width="1.8" marker-end="url(#${markerId})"/>
-    ${labelSvg}
-  </g>`;
-}
-
-export function renderMermaidToSvg(source, index = 1) {
-  const parsed = parseMermaidFlowchart(source);
-  const { nodeMap, nodes, edges, width, height } = layoutGraph(parsed);
-  const markerId = `tokamak-arrow-${index}`;
-  const gridId = `tokamak-grid-${index}`;
-
-  const edgesHtml = edges.map((e) => renderEdgeSvg(e, nodeMap, markerId)).join('\n');
-  const nodesHtml = nodes.map((n) => renderNodeSvg(n)).join('\n');
-
-  const svg = `<svg class="diagram-mermaid-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Flowchart Diagram ${index}">
-  <defs>
-    <marker id="${markerId}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent-vermilion, #D92B2B)"/>
-    </marker>
-    <pattern id="${gridId}" width="24" height="24" patternUnits="userSpaceOnUse">
-      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="var(--rule-subtle, #D7CFC0)" stroke-width="0.6" opacity="0.45"/>
-    </pattern>
-  </defs>
-  <rect x="0" y="0" width="${width}" height="${height}" fill="var(--bg-surface, #FBF9F3)"/>
-  <rect x="0" y="0" width="${width}" height="${height}" fill="url(#${gridId})"/>
-  <text x="16" y="20" font-family="var(--font-mono, monospace)" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="var(--accent-vermilion, #D92B2B)">FLOWCHART // SCHEMATIC 0${index}</text>
-  <line x1="16" y1="28" x2="${width - 16}" y2="28" stroke="var(--rule-strong, #141311)" stroke-width="1" stroke-dasharray="4 3" opacity="0.45"/>
-  ${edgesHtml}
-  ${nodesHtml}
-</svg>`;
-
-  return { svg, width, height };
+  return `<svg class="mermaid-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}" width="${vw}" height="${vh}" role="img" aria-label="流程图"><defs><marker id="${markerId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--primary)" /></marker></defs><g class="mermaid-edges">${edgeSvg}</g><g class="mermaid-nodes">${nodeSvg}</g></svg>`;
 }

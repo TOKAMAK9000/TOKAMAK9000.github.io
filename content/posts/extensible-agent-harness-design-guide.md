@@ -9,12 +9,12 @@ author: "tokamak9000"
 sourceUrl: "https://www.cnblogs.com/tokamak9000/p/23723926"
 excerpt: "本文章已经基本脱敏。数据库字段、代码细节均使用了虚假的例子，或未在文中提及。 Copiloted by AI. 引言 我们的企业知识库上运行着几种 agent： 问答助手：知识库问答。用法和 ChatGPT 网页版一样，用户可以随时开新对话。 个人助理：每个用户一个，只有一条会话，用户不会&quot;新建对话"
 summary: "Presents an extensible agent harness architecture that models Q&A assistants, persistent bots, team bots, memory jobs, and subagents as processes backed by an append-only event log, inbox queue, exclusive lease, and prefix-cache-friendly execution."
+category: "技术笔记"
 tags:
-  - "Agent Harness"
-  - "Architecture"
-  - "Append-Only Log"
-  - "KV Cache"
-  - "Process Model"
+  - "Agent"
+  - "Harness"
+  - "架构设计"
+  - "上下文管理"
 readingTimeMinutes: 34
 charCount: 18827
 cjkCharCount: 14114

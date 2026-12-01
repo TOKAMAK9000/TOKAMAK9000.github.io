@@ -1,196 +1,188 @@
 /**
- * TOKAMAK // PRESS — Master Document Layout Template
- * Persistent Top Editorial Bar, #page-shell slot, Persistent MAKI-9000 VN HUD,
- * Overdrive Active Banner, Global Footer Telemetry & Modal Containers.
+ * Base HTML document shell shared by every page in the blog.
  */
 import { escapeHtml } from '../ssg/markdown.mjs';
+import { ICONS, FAVICON_DATA_URI } from './icons.mjs';
+import { resolveMediaUrl } from './components.mjs';
 
-const GOOGLE_FONTS_URL =
-  'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+JP:wght@700;900&family=Noto+Serif+SC:wght@700;900&display=swap';
+const HUE_PRESETS = [
+  { hue: 250, label: '天空蓝' },
+  { hue: 350, label: '樱花粉' },
+  { hue: 165, label: '薄荷绿' },
+  { hue: 295, label: '薰衣草' },
+  { hue: 40, label: '暖橘' },
+  { hue: 205, label: '晴海青' },
+];
 
-const FAVICON_SVG_URI =
-  'data:image/svg+xml,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
-      '<rect width="64" height="64" fill="#141311"/>' +
-      '<rect x="3" y="3" width="58" height="58" fill="none" stroke="#D92B2B" stroke-width="2.5"/>' +
-      '<circle cx="32" cy="32" r="19" fill="none" stroke="#E07800" stroke-width="5"/>' +
-      '<circle cx="32" cy="32" r="9" fill="none" stroke="#FBF9F3" stroke-width="2.5"/>' +
-      '<path d="M12 32h9M43 32h9M32 12v9M32 43v9" stroke="#D92B2B" stroke-width="2.5"/>' +
-    '</svg>'
-  );
+function renderNavLinks(root, activeNav) {
+  const items = [
+    { id: 'home', label: '首页', href: `${root}` },
+    { id: 'archives', label: '归档', href: `${root}archives/` },
+    { id: 'categories', label: '分类', href: `${root}categories/` },
+    { id: 'tags', label: '标签', href: `${root}tags/` },
+    { id: 'about', label: '关于', href: `${root}about/` },
+  ];
+  return items
+    .map((item) => {
+      const active = activeNav === item.id;
+      return `<a href="${item.href}"${active ? ' class="is-active" aria-current="page"' : ''}>${item.label}</a>`;
+    })
+    .join('');
+}
 
-export function renderLayout({
+function renderAntiFoucScript(defaultHue) {
+  const safeHue = Number.isFinite(Number(defaultHue)) ? Math.round(Number(defaultHue)) : 250;
+  return `<script>
+(function(){
+  try {
+    var d = document.documentElement;
+    var t = localStorage.getItem('blog.theme');
+    if (t === 'dark' || t === 'light') d.setAttribute('data-theme', t);
+    var h = localStorage.getItem('blog.hue');
+    var hueVal = (h !== null && h !== '' && !isNaN(Number(h))) ? Math.max(0, Math.min(360, Math.round(Number(h)))) : ${safeHue};
+    d.style.setProperty('--hue', String(hueVal));
+    var f = localStorage.getItem('blog.font');
+    if (f === 'wenkai' || f === 'sans') d.setAttribute('data-reading-font', f);
+  } catch (e) {}
+})();
+</script>`;
+}
+
+export function renderPage({
+  site,
+  root,
+  pageType,
+  heroVariant = 'compact',
+  activeNav = '',
   title,
   description,
-  basePrefix,
-  pageType,
-  postSlug = '',
-  issueCode = '',
-  readingMinutes = '',
-  bodyHtml,
-  author
+  content,
 }) {
-  const b = basePrefix; // e.g. "./" on root, "../../" on /posts/<slug>/, or explicit BASE_PATH
-  const fullTitle = title ? `${title} — TOKAMAK // PRESS` : 'TOKAMAK // PRESS — 托卡马克手记';
-  const desc = description || author.bio;
-  const pageSlugAttr = postSlug ? ` data-post-slug="${escapeHtml(postSlug)}"` : '';
-  const issueAttr = issueCode ? ` data-issue-code="${escapeHtml(issueCode)}"` : '';
-  const readMinAttr = readingMinutes ? ` data-reading-minutes="${escapeHtml(String(readingMinutes))}"` : '';
+  const pageTitle = title ? `${title} · ${site.title}` : site.title;
+  const pageDesc = description || site.description;
+  const defaultHue = Number.isFinite(Number(site.defaultHue)) ? Math.round(Number(site.defaultHue)) : 250;
+  const bannerSrc = resolveMediaUrl(site.resolvedBanner, root);
+  const navHtml = renderNavLinks(root, activeNav);
 
-  return `<!DOCTYPE html>
-<html lang="zh-CN" data-theme="paper" data-fx="cinema">
+  const hueDotsHtml = HUE_PRESETS.map(
+    (p) =>
+      `<button type="button" class="hue-dot${p.hue === defaultHue ? ' is-active' : ''}" data-hue="${p.hue}" title="${p.label}" aria-label="${p.label}"></button>`
+  ).join('');
+
+  return `<!doctype html>
+<html lang="zh-CN" data-theme="light" data-reading-font="sans" data-default-hue="${defaultHue}">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="app-base" content="${escapeHtml(b)}" />
-  <title>${escapeHtml(fullTitle)}</title>
-  <meta name="description" content="${escapeHtml(desc)}" />
-  <meta property="og:type" content="${pageType === 'post' ? 'article' : 'website'}" />
-  <meta property="og:title" content="${escapeHtml(fullTitle)}" />
-  <meta property="og:description" content="${escapeHtml(desc)}" />
-  <meta property="og:image" content="${escapeHtml(b)}assets/art/art-emblem-torus.png" />
-  <link rel="icon" type="image/svg+xml" href="${FAVICON_SVG_URI}" />
-  <link rel="alternate" type="application/rss+xml" title="TOKAMAK // PRESS RSS" href="${escapeHtml(b)}rss.xml" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-  <link rel="stylesheet" href="${GOOGLE_FONTS_URL}" crossorigin="anonymous" />
-  <link rel="stylesheet" href="${escapeHtml(b)}assets/styles/tokens.css" />
-  <link rel="stylesheet" href="${escapeHtml(b)}assets/styles/editorial.css" />
-  <link rel="stylesheet" href="${escapeHtml(b)}assets/styles/reading.css" />
-  <link rel="stylesheet" href="${escapeHtml(b)}assets/styles/fx.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(pageTitle)}</title>
+  <meta name="description" content="${escapeHtml(pageDesc)}">
+  <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
+  <link rel="alternate" type="application/rss+xml" title="${escapeHtml(site.title)}" href="${root}rss.xml">
+  ${renderAntiFoucScript(defaultHue)}
+  <link rel="stylesheet" href="${root}assets/styles/tokens.css">
+  <link rel="stylesheet" href="${root}assets/styles/layout.css">
+  <link rel="stylesheet" href="${root}assets/styles/article.css">
 </head>
 <body>
-  <header class="topbar" role="banner">
-    <div class="topbar-inner">
-      <a class="brand-lockup" href="${escapeHtml(b)}" data-nav data-nav-dir="backward">
-        <span class="brand-mark"><span class="brand-full">TOKAMAK // 9000</span><span class="brand-short" aria-hidden="true">TMK//9K</span></span>
-        <span class="brand-slash">/</span>
-        <span class="brand-cjk">托卡马克手记</span>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="site-brand" href="${root}">
+        ${ICONS.brand}
+        <span>${escapeHtml(site.title)}</span>
       </a>
-      <nav class="topbar-nav" aria-label="Primary sections">
-        <a class="topbar-link" href="${escapeHtml(b)}#archive" data-nav>ARCHIVE / 08</a>
-        <a class="topbar-link" href="${escapeHtml(b)}#chronicle" data-nav>GROK BUILD / 04</a>
-        <a class="topbar-link" href="${escapeHtml(b)}#colophon" data-nav>COLOPHON</a>
-        <a class="topbar-link" href="${escapeHtml(b)}rss.xml">RSS</a>
-      </nav>
-      <div class="topbar-controls">
-        <div class="fx-deck" data-fx-deck role="group" aria-label="WebGL html-in-canvas FX mode">
-          <button type="button" class="fx-deck-btn" data-fx-mode="overdrive" aria-pressed="false" title="Full-page html-in-canvas shader lens (O)">
-            <span class="fx-deck-dot" aria-hidden="true"></span><span class="fx-label-full">OVERDRIVE</span><span class="fx-label-short" aria-hidden="true">OVR</span>
-          </button>
-          <button type="button" class="fx-deck-btn is-active" data-fx-mode="cinema" aria-pressed="true" title="Hero, cards, page-curl &amp; masthead shaders + native crisp article DOM (O)">
-            <span class="fx-deck-dot" aria-hidden="true"></span><span class="fx-label-full">CINEMA</span><span class="fx-label-short" aria-hidden="true">CIN</span>
-          </button>
-          <button type="button" class="fx-deck-btn" data-fx-mode="paper" aria-pressed="false" title="Zero-motion archival print mode (O)">
-            <span class="fx-deck-dot" aria-hidden="true"></span><span class="fx-label-full">PAPER</span><span class="fx-label-short" aria-hidden="true">PPR</span>
-          </button>
+      <nav class="site-nav" aria-label="主导航">${navHtml}</nav>
+      <div class="site-actions">
+        <button type="button" id="btn-search" class="icon-btn" aria-label="搜索文章" title="搜索">${ICONS.search}</button>
+        <button type="button" id="btn-hue" class="icon-btn" aria-label="主题色相" title="主题色相" aria-expanded="false" aria-controls="hue-popover">${ICONS.palette}</button>
+        <button type="button" id="btn-theme" class="icon-btn" aria-label="切换明暗主题" title="切换明暗主题">${ICONS.moon}${ICONS.sun}</button>
+        <button type="button" id="btn-mobile-nav" class="icon-btn mobile-menu-btn" aria-label="展开导航菜单" aria-expanded="false" aria-controls="mobile-nav-panel">${ICONS.menu}</button>
+      </div>
+      <div class="mobile-nav-panel" id="mobile-nav-panel" hidden>${navHtml}</div>
+      <div class="hue-popover" id="hue-popover" hidden role="dialog" aria-label="主题色相">
+        <div class="hue-popover-head">
+          <span class="hue-popover-title">主题色相 <span id="hue-value">${defaultHue}</span></span>
+          <button type="button" id="btn-hue-reset" class="hue-reset-btn">重置</button>
         </div>
-        <button type="button" class="ctrl-btn" data-action="toggle-theme" aria-label="Toggle Paper / Reactor theme (T)" title="Toggle theme (T)">
-          <span data-theme-label>PAPER ☀</span>
-        </button>
-        <button type="button" class="ctrl-btn" data-action="open-search" aria-label="Search archive and 202 sections" title="Search (⌘K or /)">
-          <span class="ctrl-label-hide-sm">SEARCH</span><kbd>⌘K</kbd>
-        </button>
+        <div class="hue-presets">${hueDotsHtml}</div>
+        <input type="range" id="hue-slider" class="hue-slider" min="0" max="360" step="1" value="${defaultHue}" aria-label="调整主题色相">
       </div>
     </div>
   </header>
+${renderHeroAndRest({ site, root, pageType, heroVariant, bannerSrc, content })}`;
+}
 
-  <div class="overdrive-banner" data-overdrive-banner hidden role="status" aria-live="polite">
-    <span>OVERDRIVE ACTIVE · PRESS ESC OR O FOR CRISP PAPER</span>
-    <button type="button" data-action="exit-overdrive">EXIT [ESC]</button>
-  </div>
+function renderHeroAndRest({ site, root, pageType, heroVariant, bannerSrc, content }) {
+  const heroOverlay =
+    heroVariant === 'home'
+      ? `<h1 class="hero-title">${escapeHtml(site.title)}</h1>
+         <p class="hero-subtitle">${escapeHtml(site.subtitle)}</p>`
+      : `<div class="hero-spacer" aria-hidden="true"></div>`;
 
-  <main id="page-shell" class="page-shell" data-page-shell data-page-type="${escapeHtml(pageType)}"${pageSlugAttr}${issueAttr}${readMinAttr}>
-${bodyHtml}
+  const creditHtml =
+    bannerSrc && site.bannerCredit
+      ? `<span class="hero-credit">© ${escapeHtml(site.bannerCredit)}</span>`
+      : '';
+
+  return `
+  <section class="site-hero" data-hero-variant="${escapeHtml(heroVariant)}" data-hic-hero>
+    <div class="hero-visual" data-hero-drawable>
+      ${
+        bannerSrc
+          ? `<img class="hero-img" src="${escapeHtml(bannerSrc)}" alt="" decoding="async">`
+          : `<div class="hero-sky" aria-hidden="true"></div>`
+      }
+      <div class="hero-overlay">${heroOverlay}</div>
+      ${creditHtml}
+    </div>
+    <div class="hero-wave" aria-hidden="true">
+      <svg viewBox="0 0 1440 96" preserveAspectRatio="none">
+        <path d="M0,48 C240,92 480,14 720,48 C960,82 1200,18 1440,52 L1440,96 L0,96 Z" fill="var(--page-bg)" fill-opacity="0.38"/>
+        <path d="M0,62 C280,26 540,90 840,54 C1100,22 1280,74 1440,58 L1440,96 L0,96 Z" fill="var(--page-bg)" fill-opacity="0.68"/>
+        <path d="M0,72 C320,40 620,94 960,64 C1180,44 1340,76 1440,68 L1440,96 L0,96 Z" fill="var(--page-bg)"/>
+      </svg>
+    </div>
+  </section>
+
+  <main class="page-shell" id="page-shell" data-page-type="${escapeHtml(pageType)}" data-root="${escapeHtml(root)}">
+${content}
   </main>
 
-  <footer class="site-footer" role="contentinfo">
+  <footer class="site-footer">
     <div class="site-footer-inner">
-      <div>
-        <strong>TOKAMAK // PRESS</strong> · 托卡马克手记 · ARCHIVE OF <strong>${escapeHtml(author.name)}</strong>
-        · <a href="${escapeHtml(author.sourceBlogUrl)}" target="_blank" rel="noopener noreferrer">CNBLOGS SOURCE ↗</a>
-        · <a href="${escapeHtml(b)}rss.xml">RSS FEED</a>
-      </div>
-      <div class="fx-telemetry-pill" data-fx-telemetry>RENDERER: BOOTING HTML-IN-CANVAS…</div>
+      <span>© ${escapeHtml(site.copyrightYear)} ${escapeHtml(site.author)} · 个人博客</span>
+      <span aria-hidden="true">·</span>
+      <a href="${root}rss.xml">RSS 订阅</a>
     </div>
   </footer>
 
-  <aside class="vn-hud" id="vn-hud" data-hic-stage="vn-hud" data-art-src="${escapeHtml(b)}assets/art/art-maki-vn-bust.png" data-emblem-src="${escapeHtml(b)}assets/art/art-emblem-torus.png" aria-label="MAKI-9000 Technical Archivist Commentary &amp; Reactor HUD">
-    <button type="button" class="vn-restore-btn" data-action="toggle-vn" aria-label="Expand MAKI-9000 Commentary HUD" title="Expand MAKI-9000 HUD (M)">M9</button>
-    <div class="vn-drawable" data-hic-drawable>
-      <div class="vn-portrait-pane">
-        <img class="vn-portrait-img" src="${escapeHtml(b)}assets/art/art-maki-vn-bust.png" alt="MAKI-9000 Archivist" width="896" height="1200" loading="eager" />
+  <div id="search-modal" class="search-modal" hidden role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="search-backdrop" data-search-close></div>
+    <div class="search-panel">
+      <div class="search-head">
+        ${ICONS.search}
+        <input type="search" id="search-input" placeholder="搜索文章标题、摘要、标签或目录..." autocomplete="off">
+        <button type="button" id="btn-search-close" class="icon-btn" aria-label="关闭搜索">${ICONS.close}</button>
       </div>
-      <div class="vn-dialogue-pane">
-        <div class="vn-header">
-          <span class="vn-speaker" data-vn-speaker>MAKI-9000 // ARCHIVIST</span>
-          <div class="vn-controls">
-            <span class="vn-counter tabular" data-vn-counter>01 / 04</span>
-            <button type="button" class="vn-icon-btn" data-action="next-vn" title="Next commentary">NEXT ▸</button>
-            <button type="button" class="vn-icon-btn" data-action="toggle-vn" aria-label="Collapse HUD" title="Collapse (M)">×</button>
-          </div>
-        </div>
-        <p class="vn-text" data-vn-text>「托卡马克九〇〇〇号档案馆已上线。收录八篇 Agent Harness 核心剖析——建议从最新刊《PAC》或四框架对比特刊切入。」</p>
-        <div class="vn-reactor-bar">
-          <div class="reactor-minimap" data-reactor-minimap title="Article structure minimap — click to scrub"></div>
-        </div>
-      </div>
-    </div>
-  </aside>
-
-  <div class="modal-backdrop" data-search-modal hidden>
-    <div class="modal-frame" role="dialog" aria-modal="true" aria-label="Archive and Section Command Palette">
-      <div class="modal-head">
-        <span>⌘K // ARCHIVE &amp; 202-SECTION COMMAND PALETTE</span>
-        <button type="button" class="modal-close-btn" data-action="close-search">ESC ×</button>
-      </div>
-      <div class="search-input-wrap">
-        <input type="search" class="search-input" data-search-input placeholder="检索 8 篇专刊、202 个章节锚点、标签或关键字…" autocomplete="off" spellcheck="false" />
-      </div>
-      <div class="search-status" data-search-status>READY · 08 MONOGRAPHS · 202 HEADINGS</div>
-      <ul class="search-results" data-search-results role="listbox"></ul>
+      <div id="search-results"></div>
+      <div id="search-status">输入关键词搜索文章</div>
     </div>
   </div>
 
-  <div class="modal-backdrop" data-lightbox-modal hidden>
-    <div class="modal-frame modal-frame--wide" role="dialog" aria-modal="true" aria-label="High-Resolution Diagram Inspector">
-      <div class="modal-head">
-        <span data-lightbox-caption>DIAGRAM INSPECTOR</span>
-        <button type="button" class="modal-close-btn" data-action="close-lightbox">ESC ×</button>
-      </div>
-      <div class="lightbox-toolbar">
-        <span data-lightbox-dims>HI-RES ARCHIVE</span>
-        <div class="lightbox-zoom-controls">
-          <button type="button" class="frame-btn" data-lightbox-preset="fit">FIT</button>
-          <button type="button" class="frame-btn" data-lightbox-preset="1">100%</button>
-          <button type="button" class="frame-btn" data-lightbox-preset="2">200%</button>
-          <button type="button" class="frame-btn" data-lightbox-preset="3">300%</button>
-          <button type="button" class="frame-btn" data-lightbox-step="-1" aria-label="Zoom out">−</button>
-          <span class="tabular" data-lightbox-zoom>100%</span>
-          <button type="button" class="frame-btn" data-lightbox-step="1" aria-label="Zoom in">+</button>
-        </div>
-      </div>
-      <div class="lightbox-stage" data-lightbox-stage>
-        <div class="lightbox-content" data-lightbox-content></div>
-      </div>
+  <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="图片预览">
+    <div class="lightbox-backdrop"></div>
+    <div class="lightbox-toolbar">
+      <button type="button" id="lb-zoom-out" aria-label="缩小">−</button>
+      <span id="lb-zoom-val">100%</span>
+      <button type="button" id="lb-zoom-in" aria-label="放大">+</button>
+      <button type="button" id="lb-reset" aria-label="重置缩放">重置</button>
+      <button type="button" id="lb-close" aria-label="关闭预览">×</button>
+    </div>
+    <div class="lightbox-stage">
+      <div class="lightbox-content"></div>
     </div>
   </div>
 
-  <div class="modal-backdrop" data-table-modal hidden>
-    <div class="modal-frame modal-frame--wide" role="dialog" aria-modal="true" aria-label="Full-Viewport Technical Table Inspector">
-      <div class="modal-head">
-        <span data-table-modal-title>TABLE VIEW</span>
-        <div class="table-toolbar-actions">
-          <button type="button" class="modal-close-btn" data-action="modal-copy-tsv">COPY TSV</button>
-          <button type="button" class="modal-close-btn" data-action="close-table-modal">ESC ×</button>
-        </div>
-      </div>
-      <div class="table-modal-body" data-table-modal-body></div>
-    </div>
-  </div>
-
-  <script type="module" src="${escapeHtml(b)}assets/js/main.js"></script>
+  <script type="module" src="${root}assets/js/app.js"></script>
 </body>
 </html>
 `;

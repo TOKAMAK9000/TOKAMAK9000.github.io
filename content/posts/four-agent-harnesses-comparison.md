@@ -9,13 +9,12 @@ author: "tokamak9000"
 sourceUrl: "https://www.cnblogs.com/tokamak9000/p/23317819"
 excerpt: "copiloted by Claude 本文写给有经验的 harness 开发者。正文按主题横向比较四个项目，最后单独列出&quot;最值得借鉴&quot;的做法和&quot;可能你没想到的问题&quot;。 所有结论都来自对源码、源码注释和仓库内 README 的阅读。凡是标注&quot;推断&quot;或&quot;未核实&quot;的地方，表示我没有在代码里逐行确认。 整"
 summary: "Deep source-code-level cross-comparison of four agent harnesses (pi/pi-durable, DeepSeek Harness, Grok Build, and Codex) across persistence, crash recovery, loop orchestration, safety/sandboxing, and extensibility."
+category: "技术笔记"
 tags:
-  - "Agent Harness"
-  - "pi"
-  - "DeepSeek Harness"
-  - "Grok Build"
-  - "Codex"
-  - "Comparison"
+  - "Agent"
+  - "Harness"
+  - "源码对比"
+  - "架构设计"
 readingTimeMinutes: 88
 charCount: 48117
 cjkCharCount: 35984
