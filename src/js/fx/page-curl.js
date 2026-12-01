@@ -99,6 +99,7 @@ function runNativePageCurl({
     let finished = false;
     let swapped = false;
     let rafId = 0;
+    let swapTimer = 0;
     let ctxRecord = null;
     let underProg = null;
     let curlProg = null;
@@ -120,6 +121,11 @@ function runNativePageCurl({
       try { onBeforeCapture(); } catch { /* ignore */ }
     }
 
+    const topbarH = Math.round(document.querySelector('.topbar')?.getBoundingClientRect().height || 56);
+    const fromRect = fromShell.getBoundingClientRect();
+    const oldTranslateY = Number.isFinite(fromRect.top) ? Math.round(fromRect.top) : topbarH - oldScrollY;
+    const newTranslateY = topbarH;
+
     const canvas = document.createElement('canvas');
     canvas.setAttribute('content', 'drawable');
     canvas.className = 'transition-hic-canvas';
@@ -128,21 +134,31 @@ function runNativePageCurl({
     canvas.style.cssText =
       'position:fixed;inset:0;width:100vw;height:100vh;z-index:9500;pointer-events:none;display:block;';
 
-    const makeSlot = (node, bgHex) => {
+    const makeSlot = (node, bgHex, translateY = 0) => {
       const slot = document.createElement('div');
       slot.setAttribute('drawable', '');
       slot.setAttribute('inert', '');
       slot.setAttribute('aria-hidden', 'true');
       slot.style.cssText =
-        `position:absolute;top:0;left:0;width:${viewW}px;min-height:${viewH}px;background:${bgHex};overflow:hidden;pointer-events:none;`;
+        `position:absolute;top:0;left:0;width:${viewW}px;height:${viewH}px;max-height:${viewH}px;background:${bgHex};overflow:hidden;contain:strict;box-sizing:border-box;pointer-events:none;`;
+
+      const inner = document.createElement('div');
+      inner.style.cssText =
+        `position:absolute;top:0;left:0;width:${viewW}px;transform:translate3d(0,${translateY}px,0);box-sizing:border-box;pointer-events:none;`;
+
       const clone = node.cloneNode(true);
       clone.removeAttribute('id');
-      slot.appendChild(clone);
+      clone.removeAttribute('drawable');
+      clone.querySelectorAll('canvas').forEach((el) => el.remove());
+      clone.querySelectorAll('[drawable]').forEach((el) => el.removeAttribute('drawable'));
+      clone.querySelectorAll('[data-hic-active]').forEach((el) => el.removeAttribute('data-hic-active'));
+      inner.appendChild(clone);
+      slot.appendChild(inner);
       return slot;
     };
 
-    const oldSlot = makeSlot(fromShell, pal.hex.bg);
-    const newSlot = makeSlot(toShell, pal.hex.bg);
+    const oldSlot = makeSlot(fromShell, pal.hex.bg, oldTranslateY);
+    const newSlot = makeSlot(toShell, pal.hex.bg, newTranslateY);
     canvas.appendChild(oldSlot);
     canvas.appendChild(newSlot);
     document.body.appendChild(canvas);
@@ -151,6 +167,7 @@ function runNativePageCurl({
       if (finished) return;
       finished = true;
       if (rafId) cancelAnimationFrame(rafId);
+      if (swapTimer) clearTimeout(swapTimer);
       canvas.onpaint = null;
       const gl = ctxRecord?.gl;
       if (gl) {
@@ -291,13 +308,13 @@ function runNativePageCurl({
 
       try {
         const oldDef = canvas.getElementImageDefaultSize(oldSlot);
-        const scaleX = oldDef.width / Math.max(1, viewW);
-        const scaleY = oldDef.height / Math.max(1, oldSlot.offsetHeight || viewH);
+        const capW = Math.max(1, Math.min(oldDef.width, canvas.width));
+        const capH = Math.max(1, Math.min(oldDef.height, canvas.height));
         const oldSlice = uploadDrawableTexture(gl, canvas, oldSlot, oldTex, {
           sx: 0,
-          sy: Math.max(0, Math.min(oldDef.height - 1, oldScrollY * scaleY)),
-          swidth: Math.min(oldDef.width, viewW * scaleX),
-          sheight: Math.min(oldDef.height, viewH * scaleY),
+          sy: 0,
+          swidth: capW,
+          sheight: capH,
           width: backingW,
           height: backingH,
         });
@@ -308,13 +325,13 @@ function runNativePageCurl({
 
       try {
         const newDef = canvas.getElementImageDefaultSize(newSlot);
-        const scaleX = newDef.width / Math.max(1, viewW);
-        const scaleY = newDef.height / Math.max(1, newSlot.offsetHeight || viewH);
+        const capW = Math.max(1, Math.min(newDef.width, canvas.width));
+        const capH = Math.max(1, Math.min(newDef.height, canvas.height));
         const newSlice = uploadDrawableTexture(gl, canvas, newSlot, newTex, {
           sx: 0,
           sy: 0,
-          swidth: Math.min(newDef.width, viewW * scaleX),
-          sheight: Math.min(newDef.height, viewH * scaleY),
+          swidth: capW,
+          sheight: capH,
           width: backingW,
           height: backingH,
         });
@@ -323,15 +340,20 @@ function runNativePageCurl({
         hasNew = false;
       }
 
-      // Drop cloned staging DOM immediately after texture capture so animation is pure 60fps GPU
-      if (oldSlot.parentNode) oldSlot.parentNode.removeChild(oldSlot);
-      if (newSlot.parentNode) newSlot.parentNode.removeChild(newSlot);
+      // Defer ALL DOM removals & live shell swap OUTSIDE Blink's synchronous `onpaint`
+      // lifecycle phase — mutating #page-shell or clamping deep scrollY inside `onpaint`
+      // triggers a Chrome 158 renderer crash on 48k+ articles!
+      swapTimer = setTimeout(() => {
+        swapTimer = 0;
+        if (finished) return;
+        if (oldSlot.parentNode) oldSlot.parentNode.removeChild(oldSlot);
+        if (newSlot.parentNode) newSlot.parentNode.removeChild(newSlot);
+        if (!swapped) {
+          swapped = true;
+          Promise.resolve().then(() => safeSwap()).catch(() => {});
+        }
+      }, 0);
 
-      // Swap real DOM underneath immediately so cancel or finish is 100% seamless
-      if (!swapped) {
-        swapped = true;
-        Promise.resolve(safeSwap()).catch(() => {});
-      }
       startCurlAnimation();
     };
 
