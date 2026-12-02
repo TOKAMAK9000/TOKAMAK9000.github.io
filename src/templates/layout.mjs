@@ -131,7 +131,7 @@ function renderHeroAndRest({ site, root, pageType, heroVariant, bannerSrc, conte
 
   const creditHtml =
     bannerSrc && site.bannerCredit
-      ? `<span class="hero-credit">© ${escapeHtml(site.bannerCredit)}</span>`
+      ? `<span class="hero-credit">${escapeHtml(site.bannerCredit)}</span>`
       : '';
 
   return `
@@ -142,9 +142,9 @@ function renderHeroAndRest({ site, root, pageType, heroVariant, bannerSrc, conte
           ? `<img class="hero-img" src="${escapeHtml(bannerSrc)}" alt="" decoding="async">`
           : `<div class="hero-sky" aria-hidden="true"></div>`
       }
-      <div class="hero-overlay">${heroOverlay}</div>
-      ${creditHtml}
     </div>
+    <div class="hero-overlay">${heroOverlay}</div>
+    ${creditHtml}
     <div class="hero-wave" aria-hidden="true">
       <svg viewBox="0 0 1440 96" preserveAspectRatio="none">
         <path d="M0,48 C240,92 480,14 720,48 C960,82 1200,18 1440,52 L1440,96 L0,96 Z" fill="var(--page-bg)" fill-opacity="0.38"/>

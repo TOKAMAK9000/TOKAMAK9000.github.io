@@ -1015,14 +1015,20 @@ function syncHeroFromDoc(doc) {
     curOverlay.innerHTML = nextOverlay.innerHTML;
   }
 
-  const curVisual = curHero.querySelector('.hero-visual');
+  const curWave = curHero.querySelector('.hero-wave');
   const curCredit = curHero.querySelector('.hero-credit');
   const nextCredit = nextHero.querySelector('.hero-credit');
   if (nextCredit) {
     if (curCredit) {
       curCredit.textContent = nextCredit.textContent;
-    } else if (curVisual) {
-      curVisual.appendChild(document.importNode(nextCredit, true));
+      if (curCredit.parentNode !== curHero) {
+        if (curWave) curHero.insertBefore(curCredit, curWave);
+        else curHero.appendChild(curCredit);
+      }
+    } else {
+      const imported = document.importNode(nextCredit, true);
+      if (curWave) curHero.insertBefore(imported, curWave);
+      else curHero.appendChild(imported);
     }
   } else if (curCredit) {
     curCredit.remove();

@@ -6,9 +6,9 @@
   "bio": "记录一些技术思考与日常随笔。",
   "siteUrl": "https://tokamak9000.github.io",
   "defaultHue": 250,
-  "banner": "",
-  "bannerCredit": "",
-  "avatar": "",
+  "banner": "media/banner.jpg",
+  "bannerCredit": "插画 · moonspinel (Pixiv)",
+  "avatar": "media/avatar.jpg",
   "github": "https://github.com/TOKAMAK9000",
   "email": "tokamak9000@163.com",
   "copyrightYear": 2026

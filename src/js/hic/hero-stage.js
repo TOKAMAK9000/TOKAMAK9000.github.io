@@ -1,4 +1,4 @@
-// Restrained Makoto-Shinkai atmospheric hero stage powered by Chrome 158
+// Restrained SDVX-harmonized atmospheric hero stage powered by Chrome 158
 // native html-in-canvas WebGL2 (`<canvas content="drawable">`).
 // Degrades 100% seamlessly to crisp CSS `.hero-sky`/`.hero-img` + `.hero-wave`.
 
@@ -34,72 +34,78 @@ uniform float uCompact;
 uniform vec3 uPageBg;
 uniform vec3 uPrimary;
 
-float bokehMote(vec2 p, vec2 center, float radius) {
-  float d = length(p - center);
-  float core = smoothstep(radius, radius * 0.22, d);
-  float halo = smoothstep(radius * 2.1, radius * 0.45, d) * 0.35;
-  return core * 0.65 + halo;
+float prismMote(vec2 p, vec2 center, float radius) {
+  vec2 d = p - center;
+  float dist = length(d);
+  float core = smoothstep(radius, radius * 0.16, dist);
+  float halo = smoothstep(radius * 2.2, radius * 0.4, dist) * 0.30;
+  // Delicate 4-point diamond star glint echoing SDVX prism sparkles
+  float cross = exp(-abs(d.x) / max(0.0008, radius * 0.24)) * exp(-abs(d.y) / max(0.002, radius * 1.45))
+              + exp(-abs(d.y) / max(0.0008, radius * 0.24)) * exp(-abs(d.x) / max(0.002, radius * 1.45));
+  return core * 0.55 + halo + cross * 0.24;
 }
 
 void main() {
-  vec4 dom = texture(uDomTex, vUv);
+  // Gentle 2.5D pointer + scroll UV parallax with safe overscan (scale 1.032 -> 0.0155 margin, offset clamped to +-0.010)
+  float parallaxScale = mix(1.0, 0.45, uCompact);
+  vec2 pointerShift = (uMouse - 0.5) * uPointerActive * vec2(-0.016, -0.012) * parallaxScale;
+  float scrollShift = -uScroll * 0.009 * parallaxScale;
+  vec2 parallaxOffset = clamp(pointerShift + vec2(0.0, scrollShift), vec2(-0.010), vec2(0.010));
+  vec2 domUv = clamp((vUv - 0.5) / 1.032 + 0.5 + parallaxOffset, vec2(0.001), vec2(0.999));
+
+  vec4 dom = texture(uDomTex, domUv);
   // Straight-RGBA DOM texture composited cleanly over page background
   vec3 col = mix(uPageBg, dom.rgb, dom.a);
 
   vec2 cssRes = uResolution / max(1.0, uDpr);
   float aspect = cssRes.x / max(1.0, cssRes.y);
   vec2 p = vec2(vUv.x * aspect, vUv.y);
-  float topMask = smoothstep(0.14, 0.88, vUv.y);
-  float calmScale = mix(1.0, 0.65, uCompact);
+  // Keep atmospheric sparkles concentrated in upper half so focal artwork & lower text stay crystal clear
+  float upperMask = smoothstep(0.32, 0.84, vUv.y);
+  float waveClear = smoothstep(0.14, 0.42, vUv.y);
+  float calmScale = mix(1.0, 0.62, uCompact);
 
-  if (uIsDark < 0.5) {
-    // Airy Makoto-Shinkai diagonal sunlit rays (gentle, quiet)
-    float diag = vUv.x * 1.35 + vUv.y * 0.72;
-    float beam1 = pow(0.5 + 0.5 * sin(diag * 7.2 - uTime * 0.22 + uScroll * 0.9), 3.0);
-    float beam2 = pow(0.5 + 0.5 * sin(diag * 11.8 + uTime * 0.14 - 1.4), 4.0);
-    float rays = (beam1 * 0.65 + beam2 * 0.35) * topMask * smoothstep(1.0, 0.2, vUv.x);
-    vec3 rayTint = mix(vec3(1.0, 0.99, 0.96), mix(vec3(1.0), uPrimary, 0.22), 0.3);
-    col += rayTint * rays * 0.058 * calmScale;
+  // SDVX-harmonized palette: airy cyan-primary + delicate magenta-pink harmonic sparkles
+  vec3 cyanTint = mix(vec3(0.45, 0.93, 1.0), uPrimary, 0.38);
+  vec3 magentaTint = vec3(1.0, 0.52, 0.86);
 
-    // Slow drifting soft sunlit bokeh motes
-    float motes = 0.0;
-    for (int i = 0; i < 7; i++) {
-      float fi = float(i);
-      float sx = fract(0.11 + fi * 0.147 + sin(uTime * (0.04 + fi * 0.007) + fi * 2.1) * 0.04) * aspect;
-      float sy = fract(0.24 + fi * 0.193 + uTime * (0.014 + mod(fi, 3.0) * 0.005) + uScroll * (0.06 + fi * 0.01));
-      float rad = (0.016 + mod(fi, 3.0) * 0.008) * calmScale;
-      float pulse = 0.6 + 0.4 * sin(uTime * (0.6 + fi * 0.15) + fi * 3.1);
-      motes += bokehMote(p, vec2(sx, sy), rad) * pulse;
-    }
-    col += mix(vec3(1.0, 0.99, 0.96), uPrimary, 0.18) * min(motes, 1.0) * 0.095 * topMask;
-  } else {
-    // Calm twilight starlight shimmer + subtle nocturnal horizon glow
-    float stars = 0.0;
-    for (int i = 0; i < 8; i++) {
-      float fi = float(i);
-      float sx = fract(0.08 + fi * 0.131 + sin(fi * 4.3) * 0.03) * aspect;
-      float sy = 0.30 + fract(fi * 0.271 + uScroll * 0.04) * 0.62;
-      float twinkle = 0.45 + 0.55 * sin(uTime * (0.9 + fi * 0.23) + fi * 5.2);
-      float d = length(p - vec2(sx, sy));
-      float star = smoothstep(0.009, 0.001, d) + smoothstep(0.028, 0.003, d) * 0.25;
-      stars += star * twinkle;
-    }
-    vec3 starCol = mix(vec3(0.92, 0.95, 1.0), uPrimary, 0.32);
-    col += starCol * min(stars, 1.0) * 0.24 * topMask * calmScale;
-    float horizon = smoothstep(0.55, 0.12, vUv.y) * smoothstep(0.04, 0.22, vUv.y);
-    col += uPrimary * horizon * 0.045 * calmScale;
+  // Subtle drifting atmospheric prism motes in the upper half
+  vec3 prismLight = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    float driftX = sin(uTime * (0.045 + fi * 0.007) + fi * 2.17) * 0.035;
+    float sx = fract(0.08 + fi * 0.137 + driftX) * aspect;
+    float sy = 0.44 + fract(fi * 0.293 + uTime * (0.012 + mod(fi, 3.0) * 0.004) + uScroll * 0.04) * 0.52;
+    float rad = (0.011 + mod(fi, 3.0) * 0.005) * calmScale;
+    float twinkle = 0.52 + 0.48 * sin(uTime * (0.72 + fi * 0.19) + fi * 3.7);
+    float m = prismMote(p, vec2(sx, sy), rad) * twinkle;
+    vec3 moteCol = (mod(fi, 2.0) < 0.5) ? cyanTint : magentaTint;
+    prismLight += moteCol * m;
   }
 
-  // Gentle hover light aura following cursor softly inside hero
+  if (uIsDark < 0.5) {
+    // Whisper-soft diagonal atmospheric light sheen (restrained to preserve illustration vibrancy)
+    float diag = vUv.x * 1.28 + vUv.y * 0.68;
+    float beam = pow(0.5 + 0.5 * sin(diag * 6.8 - uTime * 0.20 + uScroll * 0.75), 3.0);
+    col += mix(vec3(1.0), cyanTint, 0.35) * beam * upperMask * 0.024 * calmScale;
+    col += min(prismLight, vec3(1.0)) * upperMask * 0.082 * calmScale;
+  } else {
+    // Calm nocturnal prism shimmer + gentle horizon accent
+    col += min(prismLight, vec3(1.0)) * upperMask * 0.125 * calmScale;
+    float horizon = smoothstep(0.52, 0.16, vUv.y) * smoothstep(0.06, 0.22, vUv.y);
+    col += mix(uPrimary, cyanTint, 0.35) * horizon * 0.032 * calmScale;
+  }
+
+  // Gentle specular cursor aura following pointer softly inside hero
   if (uPointerActive > 0.001) {
     vec2 mPos = vec2(uMouse.x * aspect, uMouse.y);
     float md = length(p - mPos);
-    float aura = exp(-md * md * 9.5) * uPointerActive * topMask;
-    vec3 auraTint = mix(vec3(1.0), uPrimary, uIsDark > 0.5 ? 0.55 : 0.28);
-    col += auraTint * aura * (uIsDark > 0.5 ? 0.085 : 0.062);
+    float aura = exp(-md * md * 8.5) * uPointerActive * waveClear;
+    vec3 auraTint = mix(cyanTint, magentaTint, clamp(uMouse.x, 0.0, 1.0) * 0.45);
+    col += mix(vec3(1.0), auraTint, uIsDark > 0.5 ? 0.62 : 0.42) * aura * (uIsDark > 0.5 ? 0.072 : 0.052);
   }
 
-  // Silky multi-layer translucent GPU wave melting cleanly into live --page-bg
+  // Silky 3-layer translucent GPU liquid wave melting seamlessly (0px seam) into live --page-bg
   float waveBand = mix(64.0, 44.0, uCompact);
   float py = vUv.y * cssRes.y;
   float wx = vUv.x * cssRes.x * 0.0044;
@@ -107,7 +113,7 @@ void main() {
                                + 0.08 * sin(wx * 2.05 - uTime * 0.24));
   float h2 = waveBand * (0.44 + 0.21 * sin(wx * 1.18 - uTime * 0.50 + 1.85 - uScroll * 1.0)
                                + 0.07 * sin(wx * 2.35 + uTime * 0.32));
-  float h1 = max(2.0, waveBand * (0.24 + 0.18 * sin(wx * 0.92 + uTime * 0.62 + 4.1 + uScroll * 0.7)
+  float h1 = max(3.0, waveBand * (0.24 + 0.18 * sin(wx * 0.92 + uTime * 0.62 + 4.1 + uScroll * 0.7)
                                         + 0.05 * sin(wx * 1.85 - uTime * 0.40)));
   float m3 = 1.0 - smoothstep(h3 - 1.3, h3 + 1.3, py);
   float m2 = 1.0 - smoothstep(h2 - 1.3, h2 + 1.3, py);
@@ -148,11 +154,15 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
   heroVisual.setAttribute('drawable', '');
   canvas.appendChild(heroVisual);
 
-  const staticWave = heroEl.querySelector('.hero-wave');
-  if (staticWave) {
-    heroEl.insertBefore(canvas, staticWave);
+  if (originalNextSibling && originalNextSibling.parentNode === heroEl) {
+    heroEl.insertBefore(canvas, originalNextSibling);
   } else {
-    heroEl.appendChild(canvas);
+    const staticWave = heroEl.querySelector('.hero-wave');
+    if (staticWave) {
+      heroEl.insertBefore(canvas, staticWave);
+    } else {
+      heroEl.appendChild(canvas);
+    }
   }
 
   const ctxRecord = createContext(canvas, 'hero-stage', {
@@ -224,7 +234,7 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
   };
 
   const updateScroll = () => {
-    const h = Math.max(1, heroEl.offsetHeight || 410);
+    const h = Math.max(1, heroEl.offsetHeight || 460);
     scrollRatio = Math.max(0, Math.min(1, (window.scrollY || 0) / h));
   };
 
@@ -326,7 +336,18 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
     }
   };
 
-  const onImgLoad = () => requestRepaint();
+  const onImgLoad = () => {
+    if (destroyed) return;
+    if (boundHeroImg && typeof boundHeroImg.decode === 'function') {
+      boundHeroImg.decode().then(() => {
+        if (!destroyed) requestRepaint();
+      }).catch(() => {
+        if (!destroyed) requestRepaint();
+      });
+    } else {
+      requestRepaint();
+    }
+  };
   const bindHeroImg = () => {
     const img = heroVisual.querySelector('img.hero-img');
     if (boundHeroImg && boundHeroImg !== img) {
@@ -337,6 +358,10 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
       boundHeroImg = img;
       if (!img.complete) {
         img.addEventListener('load', onImgLoad, { once: true });
+      } else if (typeof img.decode === 'function') {
+        img.decode().then(() => {
+          if (!destroyed) requestRepaint();
+        }).catch(() => {});
       }
     }
   };
@@ -359,8 +384,16 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
     else ensureLoop();
   };
 
+  const onTransitionEnd = (e) => {
+    if (e.target === heroEl && e.propertyName === 'height') {
+      refreshTokens();
+      syncSize();
+    }
+  };
+
   heroEl.addEventListener('pointermove', onPointerMove, { passive: true });
   heroEl.addEventListener('pointerleave', onPointerLeave, { passive: true });
+  heroEl.addEventListener('transitionend', onTransitionEnd);
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
 
@@ -415,6 +448,7 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
       intersectionObs.disconnect();
       heroEl.removeEventListener('pointermove', onPointerMove);
       heroEl.removeEventListener('pointerleave', onPointerLeave);
+      heroEl.removeEventListener('transitionend', onTransitionEnd);
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('visibilitychange', onVisibility);
       if (boundHeroImg) boundHeroImg.removeEventListener('load', onImgLoad);
