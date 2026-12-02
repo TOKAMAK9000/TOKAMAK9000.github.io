@@ -192,10 +192,18 @@ export function createTexture(gl) {
 
 /**
  * Uploads a `[drawable]` child DOM element into a WebGL2 RGBA8 texture via
- * Chrome 158's `gl.texElementSubImage2D` (straight RGBA).
+ * Chrome 158's 5-argument `gl.texElementSubImage2D` (straight RGBA).
  * MUST ONLY be called synchronously inside `canvas.onpaint`!
+ *
+ * Note: `maxWidth`/`maxHeight` are retained for signature compatibility only.
+ * Texture storage is always allocated to `Math.ceil(def.width) x Math.ceil(def.height)`
+ * and uploaded via the 5-argument overload to avoid Chrome 158's 6-argument
+ * options double-DPR-shrink bug and 1px `glCopySubTextureCHROMIUM` overflows
+ * at fractional devicePixelRatio / browser zoom.
  */
 export function uploadElementTexture(gl, canvas, el, slot, maxWidth = 0, maxHeight = 0) {
+  void maxWidth;
+  void maxHeight;
   if (!gl || !canvas || !el || !slot?.texture) return null;
   if (typeof canvas.getElementImageDefaultSize !== 'function') return null;
 
@@ -208,10 +216,9 @@ export function uploadElementTexture(gl, canvas, el, slot, maxWidth = 0, maxHeig
   if (!def || def.width <= 0 || def.height <= 0) return null;
 
   const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
-  const capW = maxWidth > 0 ? Math.min(maxTex, maxWidth) : maxTex;
-  const capH = maxHeight > 0 ? Math.min(maxTex, maxHeight) : maxTex;
-  const w = Math.max(1, Math.min(capW, Math.ceil(def.width)));
-  const h = Math.max(1, Math.min(capH, Math.ceil(def.height)));
+  const w = Math.max(1, Math.ceil(def.width));
+  const h = Math.max(1, Math.ceil(def.height));
+  if (w > maxTex || h > maxTex) return null;
 
   gl.bindTexture(gl.TEXTURE_2D, slot.texture);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -222,18 +229,7 @@ export function uploadElementTexture(gl, canvas, el, slot, maxWidth = 0, maxHeig
   }
 
   try {
-    if (w !== def.width || h !== def.height) {
-      gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, el, {
-        sx: 0,
-        sy: 0,
-        swidth: Math.min(def.width, w),
-        sheight: Math.min(def.height, h),
-        width: w,
-        height: h,
-      });
-    } else {
-      gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, el);
-    }
+    gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, el);
     return { width: w, height: h };
   } catch {
     return null;

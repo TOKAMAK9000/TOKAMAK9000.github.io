@@ -1,6 +1,7 @@
-// Sleek Optical Frosted-Glass SPA page transition (420ms) powered by
+// Sleek Optical Frosted-Glass SPA page transition (360ms) powered by
 // Chrome 158 native html-in-canvas WebGL2 (`<canvas content="drawable">`).
-// Strictly viewport-bounded capture + deferred DOM swap outside onpaint + clean loseContext().
+// Captures the full outgoing viewport below the floating header (hero + shell + footer),
+// swaps DOM cleanly outside onpaint, and disposes its transient context on completion.
 
 import {
   canUseHic,
@@ -19,7 +20,7 @@ import {
   uploadElementTexture,
 } from './gl.js';
 
-const TRANSITION_DURATION_MS = 420;
+const TRANSITION_DURATION_MS = 360;
 
 const PAGE_TRANSITION_FS = `#version 300 es
 precision highp float;
@@ -38,8 +39,8 @@ float sq(float x) {
 }
 
 void main() {
-  // Gentle radial depth morph (1.0 -> 1.018) + subtle optical lift
-  float zoom = 1.0 + uProgress * 0.018;
+  // Gentle radial depth morph (1.0 -> 1.014) + subtle optical lift
+  float zoom = 1.0 + uProgress * 0.014;
   float liftUv = (uProgress * 6.0 * uDpr) / max(1.0, uResolution.y);
   vec2 zoomedUv = (vUv - 0.5) / zoom + 0.5 - vec2(0.0, liftUv);
 
@@ -132,38 +133,79 @@ function runCssFallbackTransition(performDomSwap) {
   });
 }
 
-function buildShellSnapshotSlot(fromShell, viewW, viewH, bgColor) {
-  const fromRect = fromShell.getBoundingClientRect();
-  const translateY = Number.isFinite(fromRect.top)
-    ? Math.round(fromRect.top)
-    : -Math.round(window.scrollY || 0);
+function decodeSnapshotImages(slot, viewW, viewH, timeoutMs = 180) {
+  const imgs = Array.from(slot.querySelectorAll('img'));
+  if (!imgs.length) return Promise.resolve();
+  const pending = [];
+  for (const img of imgs) {
+    if (img.classList.contains('profile-avatar')) {
+      img.style.filter = '';
+    }
+    if (!img.getAttribute('src') && !img.currentSrc) continue;
+    const rect = img.getBoundingClientRect();
+    if (rect.bottom < -32 || rect.top > viewH + 32 || rect.right < -32 || rect.left > viewW + 32) {
+      continue;
+    }
+    img.decoding = 'sync';
+    img.loading = 'eager';
+    const loaded =
+      img.complete && img.naturalWidth > 0
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            const done = () => {
+              img.removeEventListener('load', done);
+              img.removeEventListener('error', done);
+              resolve();
+            };
+            img.addEventListener('load', done, { once: true });
+            img.addEventListener('error', done, { once: true });
+          });
+    pending.push(
+      loaded.then(() => {
+        if (img.naturalWidth > 0 && typeof img.decode === 'function') {
+          return img.decode().catch(() => {});
+        }
+        return undefined;
+      })
+    );
+  }
+  if (!pending.length) return Promise.resolve();
+  return Promise.race([
+    Promise.all(pending),
+    new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
 
+function buildViewportSnapshotSlot(fromShell, viewW, viewH, bgColor) {
   const slot = document.createElement('div');
   slot.setAttribute('drawable', '');
   slot.setAttribute('inert', '');
   slot.setAttribute('aria-hidden', 'true');
   slot.style.cssText =
     `position:absolute;top:0;left:0;width:${viewW}px;height:${viewH}px;max-height:${viewH}px;` +
-    `background:transparent;overflow:hidden;contain:strict;box-sizing:border-box;pointer-events:none;`;
+    `background:${bgColor};overflow:hidden;contain:strict;box-sizing:border-box;pointer-events:none;`;
 
-  // Fill page background with a soft top feather below the hero so the live hero blends cleanly
-  const bgTop = Math.max(0, translateY);
-  if (bgTop < viewH) {
-    const backdrop = document.createElement('div');
-    backdrop.style.cssText =
-      `position:absolute;top:${bgTop}px;left:0;right:0;bottom:0;` +
-      `background:linear-gradient(to bottom, transparent 0px, ${bgColor} 56px, ${bgColor} 100%);pointer-events:none;`;
-    slot.appendChild(backdrop);
+  // Capture the full outgoing document flow beneath the persistent floating header
+  // (hero + shell + footer) at its exact scroll offset so home <-> compact height
+  // changes never expose a double avatar or overlapping cards during the reveal.
+  const scrollWrap = document.createElement('div');
+  scrollWrap.style.cssText =
+    `position:absolute;top:0;left:0;width:${viewW}px;min-height:${viewH}px;` +
+    `display:flex;flex-direction:column;` +
+    `transform:translate3d(0,${-Math.round(window.scrollY || 0)}px,0);` +
+    `box-sizing:border-box;pointer-events:none;`;
+
+  const flowNodes = [
+    document.querySelector('.site-hero'),
+    fromShell || document.querySelector('#page-shell'),
+    document.querySelector('.site-footer'),
+  ];
+  for (const el of flowNodes) {
+    if (!el) continue;
+    const clone = sanitizeCaptureClone(el.cloneNode(true));
+    scrollWrap.appendChild(clone);
   }
-
-  const inner = document.createElement('div');
-  inner.style.cssText =
-    `position:absolute;top:0;left:0;width:${viewW}px;` +
-    `transform:translate3d(0,${translateY}px,0);box-sizing:border-box;pointer-events:none;`;
-
-  const shellClone = sanitizeCaptureClone(fromShell.cloneNode(true));
-  inner.appendChild(shellClone);
-  slot.appendChild(inner);
+  slot.appendChild(scrollWrap);
   return slot;
 }
 
@@ -173,20 +215,20 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
     activeCancel = null;
   }
 
-  const safeSwap = () => {
-    if (typeof performDomSwap === 'function') performDomSwap();
+  const safeSwap = (hicActive = false) => {
+    if (typeof performDomSwap === 'function') performDomSwap({ hicActive });
   };
 
   if (!canUseHic() || !fromShell || typeof document === 'undefined' || !document.body) {
-    return runCssFallbackTransition(safeSwap);
+    return runCssFallbackTransition(() => safeSwap(false));
   }
 
   return new Promise((resolve) => {
-    const viewW = Math.max(1, window.innerWidth);
-    const viewH = Math.max(1, window.innerHeight);
+    const viewW = Math.max(1, document.documentElement.clientWidth || window.innerWidth);
+    const viewH = Math.max(1, document.documentElement.clientHeight || window.innerHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const backingW = Math.max(1, Math.round(viewW * dpr));
-    const backingH = Math.max(1, Math.round(viewH * dpr));
+    const backingW = Math.max(1, Math.ceil(viewW * dpr));
+    const backingH = Math.max(1, Math.ceil(viewH * dpr));
     const bgColor =
       getComputedStyle(document.body).backgroundColor || resolveCssColorString('var(--page-bg)', '#f6f6f7');
     const primary = resolveCssColorRGB('var(--primary)', [0.85, 0.56, 0.18]);
@@ -196,17 +238,19 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
     canvas.setAttribute('content', 'drawable');
     canvas.width = backingW;
     canvas.height = backingH;
-    // z-index 35 sits cleanly beneath the frosted floating header (z-index 40)
+    // z-index 35 sits cleanly beneath the frosted floating header (z-index 40);
+    // explicit viewW x viewH px prevents scrollbar aspect mismatch vs oldSlot.
     canvas.style.cssText =
-      'position:fixed;inset:0;width:100vw;height:100vh;z-index:35;pointer-events:none;display:block;';
+      `position:fixed;top:0;left:0;width:${viewW}px;height:${viewH}px;z-index:35;pointer-events:none;display:block;`;
 
-    const oldSlot = buildShellSnapshotSlot(fromShell, viewW, viewH, bgColor);
+    const oldSlot = buildViewportSnapshotSlot(fromShell, viewW, viewH, bgColor);
     canvas.appendChild(oldSlot);
     document.body.appendChild(canvas);
 
     let finished = false;
     let swapped = false;
     let captured = false;
+    let readyToCapture = false;
     let rafId = 0;
     let swapTimer = 0;
     let safetyTimer = 0;
@@ -240,7 +284,7 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
       cleanup();
       if (!swapped) {
         swapped = true;
-        safeSwap();
+        safeSwap(false);
       }
       resolve();
     };
@@ -303,7 +347,7 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
 
     // Bind onpaint BEFORE requestPaint(); keep onpaint 100% read-only GPU upload + draw!
     canvas.onpaint = () => {
-      if (finished || captured) return;
+      if (finished || captured || !readyToCapture) return;
       const ok = uploadElementTexture(gl, canvas, oldSlot, oldTex, backingW, backingH);
       if (!ok) {
         swapTimer = setTimeout(() => finish(), 0);
@@ -317,7 +361,7 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
         if (oldSlot.parentNode) oldSlot.parentNode.removeChild(oldSlot);
         if (!swapped) {
           swapped = true;
-          safeSwap();
+          safeSwap(true);
         }
         startAnimation();
       }, 0);
@@ -327,10 +371,16 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
       if (!captured && !finished) finish();
     }, 900);
 
-    try {
-      canvas.requestPaint();
-    } catch {
-      finish();
-    }
+    // Ensure cloned visible <img> elements (hero banner, avatar, figures) are loaded
+    // and decoded in the offscreen capture slot before requesting the first GPU paint.
+    decodeSnapshotImages(oldSlot, viewW, viewH).then(() => {
+      if (finished || captured) return;
+      readyToCapture = true;
+      try {
+        canvas.requestPaint();
+      } catch {
+        finish();
+      }
+    });
   });
 }

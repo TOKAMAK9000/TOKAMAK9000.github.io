@@ -98,6 +98,49 @@ function easeInOutCubic(t) {
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 }
 
+function decodeSnapshotImages(slot, viewW, viewH, timeoutMs = 180) {
+  const imgs = Array.from(slot.querySelectorAll('img'));
+  if (!imgs.length) return Promise.resolve();
+  const pending = [];
+  for (const img of imgs) {
+    if (img.classList.contains('profile-avatar')) {
+      img.style.filter = '';
+    }
+    if (!img.getAttribute('src') && !img.currentSrc) continue;
+    const rect = img.getBoundingClientRect();
+    if (rect.bottom < -32 || rect.top > viewH + 32 || rect.right < -32 || rect.left > viewW + 32) {
+      continue;
+    }
+    img.decoding = 'sync';
+    img.loading = 'eager';
+    const loaded =
+      img.complete && img.naturalWidth > 0
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            const done = () => {
+              img.removeEventListener('load', done);
+              img.removeEventListener('error', done);
+              resolve();
+            };
+            img.addEventListener('load', done, { once: true });
+            img.addEventListener('error', done, { once: true });
+          });
+    pending.push(
+      loaded.then(() => {
+        if (img.naturalWidth > 0 && typeof img.decode === 'function') {
+          return img.decode().catch(() => {});
+        }
+        return undefined;
+      })
+    );
+  }
+  if (!pending.length) return Promise.resolve();
+  return Promise.race([
+    Promise.all(pending),
+    new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
 function buildViewportSnapshotSlot(viewW, viewH, bgColor) {
   const slot = document.createElement('div');
   slot.setAttribute('drawable', '');
@@ -109,7 +152,8 @@ function buildViewportSnapshotSlot(viewW, viewH, bgColor) {
 
   const scrollWrap = document.createElement('div');
   scrollWrap.style.cssText =
-    `position:absolute;top:0;left:0;width:${viewW}px;` +
+    `position:absolute;top:0;left:0;width:${viewW}px;min-height:${viewH}px;` +
+    `display:flex;flex-direction:column;` +
     `transform:translate3d(0,${-Math.round(window.scrollY || 0)}px,0);` +
     `box-sizing:border-box;pointer-events:none;`;
 
@@ -168,18 +212,18 @@ export function runThemeRipple({
   }
 
   return new Promise((resolve) => {
-    const viewW = Math.max(1, window.innerWidth);
-    const viewH = Math.max(1, window.innerHeight);
+    const viewW = Math.max(1, document.documentElement.clientWidth || window.innerWidth);
+    const viewH = Math.max(1, document.documentElement.clientHeight || window.innerHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const backingW = Math.max(1, Math.round(viewW * dpr));
-    const backingH = Math.max(1, Math.round(viewH * dpr));
+    const backingW = Math.max(1, Math.ceil(viewW * dpr));
+    const backingH = Math.max(1, Math.ceil(viewH * dpr));
 
     const oxCss = Number.isFinite(originX) ? originX : viewW * 0.85;
     const oyCss = Number.isFinite(originY) ? originY : 32;
-    const oxPx = oxCss * dpr;
-    const oyPx = (viewH - oyCss) * dpr; // WebGL bottom-left origin
+    const oxPx = oxCss * (backingW / viewW);
+    const oyPx = (viewH - oyCss) * (backingH / viewH); // WebGL bottom-left origin
     const maxRadiusPx =
-      Math.hypot(Math.max(oxCss, viewW - oxCss), Math.max(oyCss, viewH - oyCss)) * dpr + 48 * dpr;
+      Math.hypot(Math.max(oxPx, backingW - oxPx), Math.max(oyPx, backingH - oyPx)) + 48 * dpr;
 
     const bgColor =
       getComputedStyle(document.body).backgroundColor || resolveCssColorString('var(--page-bg)', '#f6f6f7');
@@ -190,7 +234,7 @@ export function runThemeRipple({
     canvas.width = backingW;
     canvas.height = backingH;
     canvas.style.cssText =
-      'position:fixed;inset:0;width:100vw;height:100vh;z-index:9500;pointer-events:none;display:block;';
+      `position:fixed;top:0;left:0;width:${viewW}px;height:${viewH}px;z-index:9500;pointer-events:none;display:block;`;
 
     const oldSlot = buildViewportSnapshotSlot(viewW, viewH, bgColor);
     canvas.appendChild(oldSlot);
@@ -199,6 +243,7 @@ export function runThemeRipple({
     let finished = false;
     let applied = false;
     let captured = false;
+    let readyToCapture = false;
     let rafId = 0;
     let swapTimer = 0;
     let safetyTimer = 0;
@@ -299,7 +344,7 @@ export function runThemeRipple({
 
     // Bind onpaint BEFORE requestPaint(); keep onpaint 100% read-only GPU upload + draw!
     canvas.onpaint = () => {
-      if (finished || captured) return;
+      if (finished || captured || !readyToCapture) return;
       const ok = uploadElementTexture(gl, canvas, oldSlot, oldTex, backingW, backingH);
       if (!ok) {
         swapTimer = setTimeout(() => finish(), 0);
@@ -324,10 +369,16 @@ export function runThemeRipple({
       if (!captured && !finished) finish();
     }, 900);
 
-    try {
-      canvas.requestPaint();
-    } catch {
-      finish();
-    }
+    // Ensure cloned visible <img> elements (hero banner, avatar, figures) are loaded
+    // and decoded in the offscreen capture slot before requesting the first GPU paint.
+    decodeSnapshotImages(oldSlot, viewW, viewH).then(() => {
+      if (finished || captured) return;
+      readyToCapture = true;
+      try {
+        canvas.requestPaint();
+      } catch {
+        finish();
+      }
+    });
   });
 }

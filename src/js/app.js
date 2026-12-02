@@ -2,7 +2,7 @@
 // Coordinates OKLCH theme/hue, WenKai reading font, instant Chinese search,
 // taxonomy filters, sticky & mobile TOC, lightbox, SPA router, and Chrome 158 HIC.
 
-import { initHicDebugHook, prefersReducedMotion } from './hic/capability.js';
+import { canUseHic, initHicDebugHook, prefersReducedMotion } from './hic/capability.js';
 import { mountHeroStage } from './hic/hero-stage.js';
 import { mountAvatarStage } from './hic/avatar-stage.js';
 import { mountAmbientStage } from './hic/ambient-stage.js';
@@ -1558,12 +1558,21 @@ function syncActiveNav(targetPathname) {
   syncNavIndicator(false);
 }
 
-function syncHeroFromDoc(doc) {
+function syncHeroFromDoc(doc, { instantHeight = false } = {}) {
   const curHero = document.querySelector('.site-hero');
   const nextHero = doc.querySelector('.site-hero');
   if (!curHero || !nextHero) return;
 
-  curHero.dataset.heroVariant = nextHero.dataset.heroVariant || 'compact';
+  const nextVariant = nextHero.dataset.heroVariant || 'compact';
+  const shouldSnap = instantHeight && curHero.dataset.heroVariant !== nextVariant;
+  if (shouldSnap) {
+    curHero.style.transition = 'none';
+  }
+  curHero.dataset.heroVariant = nextVariant;
+  if (shouldSnap) {
+    void curHero.offsetHeight;
+    curHero.style.transition = '';
+  }
 
   const curOverlay = curHero.querySelector('.hero-overlay');
   const nextOverlay = nextHero.querySelector('.hero-overlay');
@@ -1691,7 +1700,7 @@ async function navigateTo(rawUrl, { pushState = true } = {}) {
 
   await runPageTransition({
     fromShell: currentShell,
-    performDomSwap: () => {
+    performDomSwap: ({ hicActive = false } = {}) => {
       // Update history FIRST so relative URLs inside nextShell resolve against target.href
       if (pushState) {
         history.pushState({ url: target.href }, '', target.href);
@@ -1702,7 +1711,7 @@ async function navigateTo(rawUrl, { pushState = true } = {}) {
       const imported = document.importNode(nextShell, true);
       if (liveShell) liveShell.replaceWith(imported);
       if (doc.title) document.title = doc.title;
-      syncHeroFromDoc(doc);
+      syncHeroFromDoc(doc, { instantHeight: hicActive && canUseHic() });
       syncActiveNav(target.pathname);
 
       if (target.hash) {
