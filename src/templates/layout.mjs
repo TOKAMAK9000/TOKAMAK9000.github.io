@@ -6,12 +6,12 @@ import { ICONS, FAVICON_DATA_URI } from './icons.mjs';
 import { resolveMediaUrl } from './components.mjs';
 
 const HUE_PRESETS = [
-  { hue: 250, label: '天空蓝' },
-  { hue: 350, label: '樱花粉' },
-  { hue: 165, label: '薄荷绿' },
-  { hue: 295, label: '薰衣草' },
-  { hue: 40, label: '暖橘' },
-  { hue: 205, label: '晴海青' },
+  { hue: 46, label: '晚霞暖橘' },
+  { hue: 28, label: '炽热朱红' },
+  { hue: 12, label: '落日珊瑚' },
+  { hue: 358, label: '绯红莓果' },
+  { hue: 350, label: '樱花莓粉' },
+  { hue: 332, label: '蔷薇霓粉' },
 ];
 
 function renderNavLinks(root, activeNav) {
@@ -31,14 +31,14 @@ function renderNavLinks(root, activeNav) {
 }
 
 function renderAntiFoucScript(defaultHue) {
-  const safeHue = Number.isFinite(Number(defaultHue)) ? Math.round(Number(defaultHue)) : 250;
+  const safeHue = Number.isFinite(Number(defaultHue)) ? Math.round(Number(defaultHue)) : 12;
   return `<script>
 (function(){
   try {
     var d = document.documentElement;
     var t = localStorage.getItem('blog.theme');
     if (t === 'dark' || t === 'light') d.setAttribute('data-theme', t);
-    var h = localStorage.getItem('blog.hue');
+    var h = localStorage.getItem('blog.hue.v2');
     var hueVal = (h !== null && h !== '' && !isNaN(Number(h))) ? Math.max(0, Math.min(360, Math.round(Number(h)))) : ${safeHue};
     d.style.setProperty('--hue', String(hueVal));
     var f = localStorage.getItem('blog.font');
@@ -66,7 +66,7 @@ export function renderPage({
 }) {
   const pageTitle = title ? `${title} · ${site.title}` : site.title;
   const pageDesc = description || site.description;
-  const defaultHue = Number.isFinite(Number(site.defaultHue)) ? Math.round(Number(site.defaultHue)) : 250;
+  const defaultHue = Number.isFinite(Number(site.defaultHue)) ? Math.round(Number(site.defaultHue)) : 12;
   const bannerSrc = resolveMediaUrl(site.resolvedBanner, root);
   const navHtml = renderNavLinks(root, activeNav);
   const resolvedVersion = assetVersion ?? site?.assetVersion ?? null;
@@ -95,6 +95,8 @@ export function renderPage({
   <link rel="stylesheet" href="${root}assets/styles/article.css${articleQuery}">
 </head>
 <body>
+  <div class="ambient-stage-host" id="ambient-stage-host" aria-hidden="true"></div>
+  <div class="reading-progress" id="reading-progress" aria-hidden="true"></div>
   <header class="site-header">
     <div class="site-header-inner">
       <a class="site-brand" href="${root}">

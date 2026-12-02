@@ -3,6 +3,8 @@
 
 const activeContexts = new Set();
 let heroActive = false;
+let avatarActive = false;
+let ambientActive = false;
 
 let colorProbeEl = null;
 let colorCanvasCtx = null;
@@ -44,6 +46,17 @@ export function canUseHic() {
   return hasNativeHtmlInCanvas() && !isReducedMotion() && !isDisabledByQuery();
 }
 
+export function canUseAmbientGl() {
+  if (typeof window === 'undefined' || typeof WebGL2RenderingContext === 'undefined') {
+    return false;
+  }
+  return !isReducedMotion() && !isDisabledByQuery();
+}
+
+export function isHicDisabled() {
+  return isDisabledByQuery();
+}
+
 export function prefersReducedMotion() {
   return isReducedMotion();
 }
@@ -55,11 +68,15 @@ function syncDebugHook() {
     window.__BLOG_HIC__ = {
       supported,
       heroActive,
+      avatarActive,
+      ambientActive,
       activeContexts: activeContexts.size,
     };
   } else {
     window.__BLOG_HIC__.supported = supported;
     window.__BLOG_HIC__.heroActive = heroActive;
+    window.__BLOG_HIC__.avatarActive = avatarActive;
+    window.__BLOG_HIC__.ambientActive = ambientActive;
     window.__BLOG_HIC__.activeContexts = activeContexts.size;
   }
 }
@@ -82,6 +99,16 @@ export function getActiveContextCount() {
 
 export function setHeroActive(active) {
   heroActive = Boolean(active);
+  syncDebugHook();
+}
+
+export function setAvatarActive(active) {
+  avatarActive = Boolean(active);
+  syncDebugHook();
+}
+
+export function setAmbientActive(active) {
+  ambientActive = Boolean(active);
   syncDebugHook();
 }
 
@@ -114,6 +141,15 @@ export function resolveCssColorRGB(cssColor, fallback = [0.955, 0.96, 0.98]) {
   try {
     ensureColorTools();
     if (!colorCanvasCtx || !colorProbeEl) return fallback;
+    if (typeof cssColor === 'string') {
+      const varMatch = cssColor.trim().match(/^var\(\s*(--[a-zA-Z0-9_-]+)\s*\)$/);
+      if (varMatch) {
+        const rawProp = getComputedStyle(document.documentElement)
+          .getPropertyValue(varMatch[1])
+          .trim();
+        if (!rawProp) return fallback;
+      }
+    }
     colorProbeEl.style.color = '';
     colorProbeEl.style.color = cssColor;
     const computed = getComputedStyle(colorProbeEl).color;
@@ -174,5 +210,11 @@ export function sanitizeCaptureClone(root) {
   root.querySelectorAll('[drawable]').forEach((el) => el.removeAttribute('drawable'));
   root.querySelectorAll('[data-hic-active]').forEach((el) => el.removeAttribute('data-hic-active'));
   root.querySelectorAll('[data-hic-ready]').forEach((el) => el.removeAttribute('data-hic-ready'));
+  root.querySelectorAll('[data-hic-avatar-ready]').forEach((el) => el.removeAttribute('data-hic-avatar-ready'));
+  // Freeze CSS entrance animations (e.g., cardReveal starting at opacity: 0) on cloned snapshots
+  root.querySelectorAll('.post-card, .blog-card, .site-hero, .hero-title, .hero-subtitle').forEach((el) => {
+    el.style.animation = 'none';
+    el.style.transition = 'none';
+  });
   return root;
 }

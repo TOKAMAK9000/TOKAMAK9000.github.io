@@ -1,6 +1,6 @@
-// Restrained SDVX-harmonized atmospheric hero stage powered by Chrome 158
+// Cinematic interactive liquid-glass SDVX hero stage powered by Chrome 158
 // native html-in-canvas WebGL2 (`<canvas content="drawable">`).
-// Degrades 100% seamlessly to crisp CSS `.hero-sky`/`.hero-img` + `.hero-wave`.
+// Harmonized with warm Orange / Red / Pink OKLCH palette; degrades seamlessly to CSS.
 
 import {
   canUseHic,
@@ -16,6 +16,8 @@ import {
   createTexture,
   uploadElementTexture,
 } from './gl.js';
+
+const RIPPLE_COUNT = 8;
 
 const HERO_STAGE_FS = `#version 300 es
 precision highp float;
@@ -33,96 +35,200 @@ uniform float uIsDark;
 uniform float uCompact;
 uniform vec3 uPageBg;
 uniform vec3 uPrimary;
+uniform vec3 uAccentOrange;
+uniform vec3 uAccentPink;
+uniform vec4 uRipples[8];
 
-float prismMote(vec2 p, vec2 center, float radius) {
-  vec2 d = p - center;
+mat2 rot2d(float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
+float bokehOrb(vec2 p, vec2 center, float radius) {
+  float dist = length(p - center);
+  float disc = smoothstep(radius, radius * 0.42, dist) * 0.45;
+  float ring = exp(-pow((dist - radius * 0.72) / max(0.002, radius * 0.28), 2.0)) * 0.32;
+  float glow = exp(-(dist * dist) / max(0.0001, radius * radius * 2.2)) * 0.38;
+  return disc + ring + glow;
+}
+
+float prismStar(vec2 p, vec2 center, float radius, float angle) {
+  vec2 d = rot2d(angle) * (p - center);
   float dist = length(d);
-  float core = smoothstep(radius, radius * 0.16, dist);
-  float halo = smoothstep(radius * 2.2, radius * 0.4, dist) * 0.30;
-  // Delicate 4-point diamond star glint echoing SDVX prism sparkles
-  float cross = exp(-abs(d.x) / max(0.0008, radius * 0.24)) * exp(-abs(d.y) / max(0.002, radius * 1.45))
-              + exp(-abs(d.y) / max(0.0008, radius * 0.24)) * exp(-abs(d.x) / max(0.002, radius * 1.45));
-  return core * 0.55 + halo + cross * 0.24;
+  float diamond = smoothstep(radius * 0.58, radius * 0.08, abs(d.x) + abs(d.y));
+  float spikeX = exp(-abs(d.y) / max(0.0006, radius * 0.14)) * exp(-abs(d.x) / max(0.002, radius * 1.65));
+  float spikeY = exp(-abs(d.x) / max(0.0006, radius * 0.14)) * exp(-abs(d.y) / max(0.002, radius * 1.65));
+  float halo = exp(-(dist * dist) / max(0.0001, radius * radius * 1.8)) * 0.34;
+  return diamond * 0.72 + (spikeX + spikeY) * 0.44 + halo;
+}
+
+vec3 warmTriColor(float t) {
+  float x = clamp(t, 0.0, 1.0);
+  vec3 c1 = mix(uAccentOrange, uPrimary, smoothstep(0.0, 0.52, x));
+  return mix(c1, uAccentPink, smoothstep(0.45, 1.0, x));
 }
 
 void main() {
-  // Gentle 2.5D pointer + scroll UV parallax with safe overscan (scale 1.032 -> 0.0155 margin, offset clamped to +-0.010)
-  float parallaxScale = mix(1.0, 0.45, uCompact);
-  vec2 pointerShift = (uMouse - 0.5) * uPointerActive * vec2(-0.016, -0.012) * parallaxScale;
-  float scrollShift = -uScroll * 0.009 * parallaxScale;
-  vec2 parallaxOffset = clamp(pointerShift + vec2(0.0, scrollShift), vec2(-0.010), vec2(0.010));
-  vec2 domUv = clamp((vUv - 0.5) / 1.032 + 0.5 + parallaxOffset, vec2(0.001), vec2(0.999));
-
-  vec4 dom = texture(uDomTex, domUv);
-  // Straight-RGBA DOM texture composited cleanly over page background
-  vec3 col = mix(uPageBg, dom.rgb, dom.a);
-
   vec2 cssRes = uResolution / max(1.0, uDpr);
   float aspect = cssRes.x / max(1.0, cssRes.y);
   vec2 p = vec2(vUv.x * aspect, vUv.y);
-  // Keep atmospheric sparkles concentrated in upper half so focal artwork & lower text stay crystal clear
-  float upperMask = smoothstep(0.32, 0.84, vUv.y);
-  float waveClear = smoothstep(0.14, 0.42, vUv.y);
-  float calmScale = mix(1.0, 0.62, uCompact);
+  float calmScale = mix(1.0, 0.66, uCompact);
 
-  // SDVX-harmonized palette: airy cyan-primary + delicate magenta-pink harmonic sparkles
-  vec3 cyanTint = mix(vec3(0.45, 0.93, 1.0), uPrimary, 0.38);
-  vec3 magentaTint = vec3(1.0, 0.52, 0.86);
+  // 2.5D pointer + scroll UV parallax with safe 1.05 overscan (0.0238 margin, offset clamped +-0.016)
+  float parallaxScale = mix(1.0, 0.48, uCompact);
+  vec2 pointerShift = (uMouse - 0.5) * uPointerActive * vec2(-0.024, -0.017) * parallaxScale;
+  float scrollShift = -uScroll * 0.014 * parallaxScale;
+  vec2 parallaxOffset = clamp(pointerShift + vec2(0.0, scrollShift), vec2(-0.016), vec2(0.016));
+  vec2 baseDomUv = (vUv - 0.5) / 1.05 + 0.5 + parallaxOffset;
 
-  // Subtle drifting atmospheric prism motes in the upper half
-  vec3 prismLight = vec3(0.0);
+  // Multi-point interactive fluid liquid-glass refraction + RGB chromatic dispersion + caustics
+  vec2 refractOffset = vec2(0.0);
+  vec2 dispVec = vec2(0.0);
+  vec3 causticGlow = vec3(0.0);
   for (int i = 0; i < 8; i++) {
+    vec4 rp = uRipples[i];
+    float age = uTime - rp.z;
+    if (age > 0.0 && age < 2.65 && rp.w > 0.001) {
+      float isShock = step(0.95, rp.w);
+      vec2 d = (vUv - rp.xy) * vec2(aspect, 1.0);
+      float dist = length(d);
+      vec2 dir = dist > 0.0005 ? (d / dist) : vec2(0.0, 1.0);
+
+      float speed = mix(0.42, 0.68, isShock);
+      float front = age * speed;
+      float bandW = mix(0.046, 0.062, isShock) + age * 0.042;
+      float attack = smoothstep(0.0, 0.035, age);
+      float decay = exp(-age * mix(1.48, 0.92, isShock));
+      float ring = exp(-pow((dist - front) / bandW, 2.0));
+      float env = attack * decay * ring * rp.w;
+
+      float phase = (dist - front) * mix(44.0, 34.0, isShock);
+      float slope = (-sin(phase) + 0.36 * cos(phase * 0.5)) * env;
+      refractOffset += vec2(dir.x / max(0.35, aspect), dir.y) * slope * mix(0.020, 0.028, isShock);
+      dispVec += vec2(dir.x / max(0.35, aspect), dir.y) * (abs(slope) + env * 0.62);
+
+      float crest = pow(max(0.0, cos(phase * 0.5)), 2.0);
+      float shockRing = isShock * exp(-pow((dist - front) / max(0.014, bandW * 0.42), 2.0)) * attack * decay;
+      float colorPhase = 0.5 + 0.5 * sin(dist * 6.5 - age * 2.6 + float(i) * 1.15);
+      vec3 ringCol = mix(warmTriColor(colorPhase), vec3(1.0, 0.94, 0.90), shockRing * 0.52);
+      causticGlow += ringCol * (env * (0.28 + 0.46 * crest) + shockRing * 0.68);
+    }
+  }
+
+  vec2 clampedRefract = clamp(refractOffset, vec2(-0.032), vec2(0.032));
+  vec2 refractedUv = clamp(baseDomUv + clampedRefract, vec2(0.002), vec2(0.998));
+  vec2 disp = clamp(dispVec * 0.0052, vec2(-0.0075), vec2(0.0075));
+
+  vec4 sR = texture(uDomTex, clamp(refractedUv + disp, vec2(0.001), vec2(0.999)));
+  vec4 sG = texture(uDomTex, refractedUv);
+  vec4 sB = texture(uDomTex, clamp(refractedUv - disp, vec2(0.001), vec2(0.999)));
+  vec3 col = vec3(
+    mix(uPageBg.r, sR.r, sR.a),
+    mix(uPageBg.g, sG.g, sG.a),
+    mix(uPageBg.b, sB.b, sB.a)
+  );
+  col += min(causticGlow, vec3(0.85)) * mix(0.68, 0.84, uIsDark);
+
+  float upperMask = smoothstep(0.24, 0.84, vUv.y);
+  float waveClear = smoothstep(0.14, 0.42, vUv.y);
+
+  // Warm sunset-orange -> coral-red -> sakura-pink volumetric diagonal god-rays
+  float rayShift = (uMouse.x - 0.5) * uPointerActive * 0.16;
+  float diag1 = (vUv.x - rayShift) * 1.18 + vUv.y * 0.62;
+  float diag2 = (vUv.x - rayShift * 0.6) * 0.84 + vUv.y * 0.78;
+  float rayA = pow(0.5 + 0.5 * sin(diag1 * 7.2 - uTime * 0.24 + uScroll * 0.65), 3.2);
+  float rayB = pow(0.5 + 0.5 * sin(diag2 * 4.6 + uTime * 0.17 + 1.3), 2.4);
+  float rayFade = smoothstep(0.18, 0.92, vUv.y) * (0.62 + 0.38 * sin(uTime * 0.35 + vUv.x * 2.5));
+  vec3 rayCol = mix(uAccentOrange, uAccentPink, smoothstep(0.12, 0.92, vUv.x));
+  rayCol = mix(rayCol, vec3(1.0, 0.92, 0.86), 0.28);
+  col += rayCol * (rayA * 0.68 + rayB * 0.32) * rayFade * mix(0.105, 0.088, uIsDark) * calmScale;
+
+  // Layer 1 (far depth): luminous sakura/amber bokeh orbs rising gently with parallax
+  vec2 farPar = (uMouse - 0.5) * uPointerActive * vec2(-0.045, -0.028) * aspect;
+  vec3 bokehLight = vec3(0.0);
+  for (int i = 0; i < 9; i++) {
     float fi = float(i);
-    float driftX = sin(uTime * (0.045 + fi * 0.007) + fi * 2.17) * 0.035;
-    float sx = fract(0.08 + fi * 0.137 + driftX) * aspect;
-    float sy = 0.44 + fract(fi * 0.293 + uTime * (0.012 + mod(fi, 3.0) * 0.004) + uScroll * 0.04) * 0.52;
-    float rad = (0.011 + mod(fi, 3.0) * 0.005) * calmScale;
-    float twinkle = 0.52 + 0.48 * sin(uTime * (0.72 + fi * 0.19) + fi * 3.7);
-    float m = prismMote(p, vec2(sx, sy), rad) * twinkle;
-    vec3 moteCol = (mod(fi, 2.0) < 0.5) ? cyanTint : magentaTint;
-    prismLight += moteCol * m;
+    float sway = sin(uTime * (0.14 + fi * 0.023) + fi * 1.93) * 0.045;
+    float bx = fract(0.06 + fi * 0.117 + sway) * aspect;
+    float by = 0.28 + fract(fi * 0.371 + uTime * (0.015 + mod(fi, 3.0) * 0.005) + uScroll * 0.05) * 0.68;
+    float rad = (0.022 + mod(fi, 3.0) * 0.011) * calmScale;
+    float pulse = 0.55 + 0.45 * sin(uTime * (0.58 + fi * 0.14) + fi * 2.7);
+    float orb = bokehOrb(p, vec2(bx, by) + farPar, rad) * pulse;
+    vec3 orbCol = warmTriColor(fract(fi * 0.31 + 0.12));
+    bokehLight += mix(orbCol, vec3(1.0, 0.94, 0.90), 0.25) * orb;
   }
 
-  if (uIsDark < 0.5) {
-    // Whisper-soft diagonal atmospheric light sheen (restrained to preserve illustration vibrancy)
-    float diag = vUv.x * 1.28 + vUv.y * 0.68;
-    float beam = pow(0.5 + 0.5 * sin(diag * 6.8 - uTime * 0.20 + uScroll * 0.75), 3.0);
-    col += mix(vec3(1.0), cyanTint, 0.35) * beam * upperMask * 0.024 * calmScale;
-    col += min(prismLight, vec3(1.0)) * upperMask * 0.082 * calmScale;
-  } else {
-    // Calm nocturnal prism shimmer + gentle horizon accent
-    col += min(prismLight, vec3(1.0)) * upperMask * 0.125 * calmScale;
-    float horizon = smoothstep(0.52, 0.16, vUv.y) * smoothstep(0.06, 0.22, vUv.y);
-    col += mix(uPrimary, cyanTint, 0.35) * horizon * 0.032 * calmScale;
+  // Layer 2 (near depth): rotating crisp 4-point SDVX star/diamond prism sparkles
+  vec2 nearPar = (uMouse - 0.5) * uPointerActive * vec2(-0.088, -0.052) * aspect;
+  vec3 prismLight = vec3(0.0);
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float sway = cos(uTime * (0.18 + fi * 0.021) + fi * 2.41) * 0.036;
+    float sx = fract(0.11 + fi * 0.103 + sway) * aspect;
+    float sy = 0.34 + fract(fi * 0.267 + uTime * (0.021 + mod(fi, 4.0) * 0.004) + uScroll * 0.09) * 0.62;
+    float rad = (0.013 + mod(fi, 3.0) * 0.0055) * calmScale;
+    float twinkle = 0.45 + 0.55 * sin(uTime * (1.05 + fi * 0.23) + fi * 4.1);
+    float rot = uTime * (0.45 + mod(fi, 3.0) * 0.22) * (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0) + fi;
+    float star = prismStar(p, vec2(sx, sy) + nearPar, rad, rot) * twinkle;
+    vec3 starCol = mix(warmTriColor(fract(fi * 0.37)), vec3(1.0, 0.96, 0.92), 0.38);
+    prismLight += starCol * star;
   }
 
-  // Gentle specular cursor aura following pointer softly inside hero
+  col += min(bokehLight, vec3(0.9)) * (0.45 + 0.55 * upperMask) * mix(0.11, 0.145, uIsDark) * calmScale;
+  col += min(prismLight, vec3(1.1)) * (0.35 + 0.65 * upperMask) * mix(0.165, 0.21, uIsDark) * calmScale;
+
+  // Rich warm sunset-orange -> sakura-pink optical cursor lens aura
   if (uPointerActive > 0.001) {
     vec2 mPos = vec2(uMouse.x * aspect, uMouse.y);
     float md = length(p - mPos);
-    float aura = exp(-md * md * 8.5) * uPointerActive * waveClear;
-    vec3 auraTint = mix(cyanTint, magentaTint, clamp(uMouse.x, 0.0, 1.0) * 0.45);
-    col += mix(vec3(1.0), auraTint, uIsDark > 0.5 ? 0.62 : 0.42) * aura * (uIsDark > 0.5 ? 0.072 : 0.052);
+    float coreBloom = exp(-md * md * 7.5) * uPointerActive * waveClear;
+    float lensRing = exp(-pow((md - 0.14) / 0.055, 2.0)) * uPointerActive * waveClear * 0.28;
+    vec3 auraCol = mix(uAccentOrange, uAccentPink, clamp(uMouse.x, 0.0, 1.0));
+    vec3 warmCore = mix(vec3(1.0, 0.95, 0.90), auraCol, mix(0.52, 0.68, uIsDark));
+    col += warmCore * (coreBloom + lensRing) * mix(0.135, 0.175, uIsDark);
   }
 
-  // Silky 3-layer translucent GPU liquid wave melting seamlessly (0px seam) into live --page-bg
-  float waveBand = mix(64.0, 44.0, uCompact);
+  // 4-Layer iridescent liquid horizon wave melting with 0px seam into live --page-bg
+  float waveBand = mix(78.0, 48.0, uCompact);
   float py = vUv.y * cssRes.y;
   float wx = vUv.x * cssRes.x * 0.0044;
-  float h3 = waveBand * (0.64 + 0.24 * sin(wx * 1.00 + uTime * 0.36 + uScroll * 1.3)
-                               + 0.08 * sin(wx * 2.05 - uTime * 0.24));
-  float h2 = waveBand * (0.44 + 0.21 * sin(wx * 1.18 - uTime * 0.50 + 1.85 - uScroll * 1.0)
-                               + 0.07 * sin(wx * 2.35 + uTime * 0.32));
-  float h1 = max(3.0, waveBand * (0.24 + 0.18 * sin(wx * 0.92 + uTime * 0.62 + 4.1 + uScroll * 0.7)
-                                        + 0.05 * sin(wx * 1.85 - uTime * 0.40)));
-  float m3 = 1.0 - smoothstep(h3 - 1.3, h3 + 1.3, py);
+  float ptrSwell = uPointerActive * exp(-pow((vUv.x - uMouse.x) * 3.4, 2.0)) * (1.0 - smoothstep(0.0, 0.55, uMouse.y)) * 8.0;
+
+  float h4 = waveBand * (0.80 + 0.16 * sin(wx * 0.85 - uTime * 0.30 + 0.6 + uScroll * 1.4)
+                               + 0.06 * sin(wx * 1.92 + uTime * 0.22)) + ptrSwell * 0.7;
+  float h3 = waveBand * (0.62 + 0.20 * sin(wx * 1.05 + uTime * 0.42 + uScroll * 1.15)
+                               + 0.07 * sin(wx * 2.15 - uTime * 0.28)) + ptrSwell * 0.85;
+  float h2 = waveBand * (0.43 + 0.18 * sin(wx * 1.22 - uTime * 0.54 + 1.9 - uScroll * 0.95)
+                               + 0.06 * sin(wx * 2.45 + uTime * 0.36)) + ptrSwell * 0.95;
+  float h1 = max(4.0, waveBand * (0.24 + 0.15 * sin(wx * 0.94 + uTime * 0.66 + 4.15 + uScroll * 0.7)
+                                        + 0.05 * sin(wx * 1.88 - uTime * 0.44)) + ptrSwell * 0.55);
+
+  float m4 = 1.0 - smoothstep(h4 - 1.6, h4 + 1.6, py);
+  float m3 = 1.0 - smoothstep(h3 - 1.4, h3 + 1.4, py);
   float m2 = 1.0 - smoothstep(h2 - 1.3, h2 + 1.3, py);
   float m1 = 1.0 - smoothstep(h1 - 1.1, h1 + 1.1, py);
-  col = mix(col, uPageBg, m3 * 0.28);
-  col = mix(col, uPageBg, m2 * 0.52);
-  col = mix(col, uPageBg, m1);
 
-  fragColor = vec4(col, 1.0);
+  float crestFlow = 0.5 + 0.5 * sin(vUv.x * 4.4 - uTime * 0.42);
+  vec3 crestCol = mix(warmTriColor(crestFlow), vec3(1.0, 0.94, 0.90), 0.24);
+  float ptrBoost = 1.0 + uPointerActive * exp(-pow((vUv.x - uMouse.x) * 4.2, 2.0)) * 0.55;
+
+  col = mix(col, mix(uPageBg, crestCol, mix(0.22, 0.28, uIsDark)), m4 * 0.24);
+  col = mix(col, uPageBg, m3 * 0.34);
+  col = mix(col, uPageBg, m2 * 0.58);
+
+  // Luminous warm orange -> coral -> pink specular crest highlights hugging the liquid wave ridges
+  float ridge2 = exp(-pow((py - h2) / 2.6, 2.0)) * (1.0 - m1 * 0.9);
+  float ridge1 = exp(-pow((py - h1) / 2.4, 2.0));
+  col += crestCol * ridge2 * mix(0.36, 0.48, uIsDark) * ptrBoost;
+
+  // Transparent cut-out below foreground wave h1 so live --page-bg + #ambient-stage-host
+  // sunset aurora melt seamlessly into the hero curve with literal 0px seam!
+  float heroAlpha = 1.0 - m1;
+  float crestGlowA = ridge1 * smoothstep(h1 - 2.8, h1 + 1.2, py) * mix(0.56, 0.68, uIsDark) * ptrBoost;
+  vec3 premultRgb = col * heroAlpha + crestCol * crestGlowA;
+  float outA = clamp(heroAlpha + crestGlowA * 0.85, 0.0, 1.0);
+  fragColor = vec4(min(premultRgb, vec3(outA)), outA);
 }
 `;
 
@@ -151,6 +257,7 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
     'position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;';
 
   const originalNextSibling = heroVisual.nextSibling;
+  const savedHeroBg = heroEl.style.backgroundColor;
   heroVisual.setAttribute('drawable', '');
   canvas.appendChild(heroVisual);
 
@@ -174,6 +281,7 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
   const restoreDom = () => {
     heroVisual.removeAttribute('drawable');
     delete heroEl.dataset.hicReady;
+    heroEl.style.backgroundColor = savedHeroBg;
     if (canvas.contains(heroVisual)) {
       if (originalNextSibling && originalNextSibling.parentNode === heroEl) {
         heroEl.insertBefore(heroVisual, originalNextSibling);
@@ -212,8 +320,10 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
   let startTime = performance.now();
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  let pageBg = [0.955, 0.96, 0.98];
-  let primary = [0.36, 0.52, 0.92];
+  let pageBg = [0.972, 0.954, 0.946];
+  let primary = [0.86, 0.33, 0.34];
+  let accentOrange = [1.0, 0.56, 0.28];
+  let accentPink = [0.98, 0.34, 0.58];
   let isDark = 0.0;
   let isCompact = 0.0;
 
@@ -226,26 +336,50 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
   let scrollRatio = 0.0;
   let boundHeroImg = null;
 
+  // Ring buffer of 8 interactive fluid ripples: (x, y, birthTimeSec, strength)
+  const rippleData = new Float32Array(RIPPLE_COUNT * 4);
+  for (let i = 0; i < RIPPLE_COUNT; i += 1) {
+    rippleData[i * 4 + 2] = -100.0;
+  }
+  let rippleCursor = 0;
+  let lastRippleX = -10;
+  let lastRippleY = -10;
+  let lastRippleAt = 0;
+
+  const seedRipple = (nx, ny, strength) => {
+    const idx = rippleCursor * 4;
+    rippleCursor = (rippleCursor + 1) % RIPPLE_COUNT;
+    rippleData[idx] = Math.max(0, Math.min(1, nx));
+    rippleData[idx + 1] = Math.max(0, Math.min(1, ny));
+    rippleData[idx + 2] = (performance.now() - startTime) * 0.001;
+    rippleData[idx + 3] = strength;
+  };
+
   const refreshTokens = () => {
     isDark = document.documentElement.getAttribute('data-theme') === 'dark' ? 1.0 : 0.0;
     isCompact = heroEl.dataset.heroVariant === 'compact' ? 1.0 : 0.0;
-    pageBg = resolveCssColorRGB('var(--page-bg)', isDark > 0.5 ? [0.11, 0.12, 0.15] : [0.955, 0.96, 0.98]);
-    primary = resolveCssColorRGB('var(--primary)', [0.36, 0.52, 0.92]);
+    pageBg = resolveCssColorRGB(
+      'var(--page-bg)',
+      isDark > 0.5 ? [0.115, 0.095, 0.105] : [0.972, 0.954, 0.946]
+    );
+    primary = resolveCssColorRGB('var(--primary)', [0.86, 0.33, 0.34]);
+    accentOrange = resolveCssColorRGB('var(--accent-orange)', [1.0, 0.56, 0.28]);
+    accentPink = resolveCssColorRGB('var(--accent-pink)', [0.98, 0.34, 0.58]);
   };
 
   const updateScroll = () => {
-    const h = Math.max(1, heroEl.offsetHeight || 460);
+    const h = Math.max(1, heroEl.offsetHeight || 480);
     scrollRatio = Math.max(0, Math.min(1, (window.scrollY || 0) / h));
   };
 
   const renderFrame = (now) => {
     if (destroyed || !hasUploaded || canvas.width <= 0 || canvas.height <= 0) return;
-    pointerX += (pointerTargetX - pointerX) * 0.08;
-    pointerY += (pointerTargetY - pointerY) * 0.08;
-    pointerActive += (pointerTargetActive - pointerActive) * 0.08;
+    pointerX += (pointerTargetX - pointerX) * 0.1;
+    pointerY += (pointerTargetY - pointerY) * 0.1;
+    pointerActive += (pointerTargetActive - pointerActive) * 0.09;
 
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(pageBg[0], pageBg[1], pageBg[2], 1.0);
+    gl.clearColor(0.0, 0.0, 0.0, 0.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     program.use();
@@ -262,6 +396,9 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
     program.set1f('uCompact', isCompact);
     program.set3fv('uPageBg', pageBg);
     program.set3fv('uPrimary', primary);
+    program.set3fv('uAccentOrange', accentOrange);
+    program.set3fv('uAccentPink', accentPink);
+    program.set4fv('uRipples[0]', rippleData);
     quad.draw();
   };
 
@@ -306,6 +443,10 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
     if (canvas.width !== nextW || canvas.height !== nextH) {
       canvas.width = nextW;
       canvas.height = nextH;
+      if (hasUploaded) {
+        // Re-render cached DOM texture immediately so SPA height transitions never flash blank
+        renderFrame(performance.now());
+      }
     }
     requestRepaint();
   };
@@ -327,6 +468,7 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
       readyMarked = true;
       readyTimer = setTimeout(() => {
         if (destroyed) return;
+        heroEl.style.backgroundColor = 'transparent';
         heroEl.dataset.hicReady = 'true';
         setHeroActive(true);
         ensureLoop();
@@ -369,9 +511,37 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
   const onPointerMove = (e) => {
     const rect = heroEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    pointerTargetX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    pointerTargetY = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+    pointerTargetX = nx;
+    pointerTargetY = ny;
     pointerTargetActive = 1.0;
+
+    const now = performance.now();
+    const dist = Math.hypot(nx - lastRippleX, ny - lastRippleY);
+    if (dist >= 0.038 || (dist >= 0.012 && now - lastRippleAt >= 90)) {
+      const speedBoost = Math.min(0.28, dist * 2.2);
+      seedRipple(nx, ny, 0.48 + speedBoost);
+      lastRippleX = nx;
+      lastRippleY = ny;
+      lastRippleAt = now;
+    }
+  };
+
+  const onPointerDown = (e) => {
+    if (e.button !== 0 || e.target?.closest?.('a, button')) return;
+    const rect = heroEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+    pointerTargetX = nx;
+    pointerTargetY = ny;
+    pointerTargetActive = 1.0;
+    // Strong luminous acoustic shockwave on hero click!
+    seedRipple(nx, ny, 1.28);
+    lastRippleX = nx;
+    lastRippleY = ny;
+    lastRippleAt = performance.now();
   };
 
   const onPointerLeave = () => {
@@ -392,6 +562,7 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
   };
 
   heroEl.addEventListener('pointermove', onPointerMove, { passive: true });
+  heroEl.addEventListener('pointerdown', onPointerDown, { passive: true });
   heroEl.addEventListener('pointerleave', onPointerLeave, { passive: true });
   heroEl.addEventListener('transitionend', onTransitionEnd);
   window.addEventListener('scroll', onScroll, { passive: true });
@@ -447,6 +618,7 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
       resizeObs.disconnect();
       intersectionObs.disconnect();
       heroEl.removeEventListener('pointermove', onPointerMove);
+      heroEl.removeEventListener('pointerdown', onPointerDown);
       heroEl.removeEventListener('pointerleave', onPointerLeave);
       heroEl.removeEventListener('transitionend', onTransitionEnd);
       window.removeEventListener('scroll', onScroll);

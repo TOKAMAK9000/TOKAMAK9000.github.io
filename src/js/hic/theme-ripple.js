@@ -19,7 +19,7 @@ import {
   uploadElementTexture,
 } from './gl.js';
 
-const RIPPLE_DURATION_MS = 520;
+const RIPPLE_DURATION_MS = 680;
 
 const THEME_RIPPLE_FS = `#version 300 es
 precision highp float;
@@ -33,38 +33,66 @@ uniform float uMaxRadius; // Physical pixels
 uniform float uProgress;  // 0..1 eased
 uniform float uRawProgress;
 uniform float uDpr;
-uniform vec3 uAccent;     // New live --primary RGB
+uniform vec3 uPrimary;       // New live --primary RGB
+uniform vec3 uAccentOrange;  // New live --accent-orange RGB
+uniform vec3 uAccentPink;    // New live --accent-pink RGB
+
+vec3 warmPrism(float t) {
+  float x = clamp(t, 0.0, 1.0);
+  vec3 c1 = mix(uAccentOrange, uPrimary, smoothstep(0.0, 0.5, x));
+  return mix(c1, uAccentPink, smoothstep(0.46, 1.0, x));
+}
 
 void main() {
   vec2 px = vUv * uResolution;
   vec2 delta = px - uOrigin;
   float dist = length(delta);
   vec2 dir = dist > 0.001 ? delta / dist : vec2(0.0, 1.0);
+  float angle = atan(delta.y, delta.x);
 
-  float radius = uProgress * uMaxRadius;
-  float feather = mix(22.0, 44.0, uRawProgress) * uDpr;
-  float rimWidth = mix(16.0, 30.0, uRawProgress) * uDpr;
+  // Subtle organic fluid meniscus undulation along the expanding wavefront
+  float wobble = (sin(angle * 5.0 + uRawProgress * 5.2) * 5.5
+                + cos(angle * 9.0 - uRawProgress * 7.4) * 2.8) * uDpr * sin(uRawProgress * 3.14159265);
+  float radius = uProgress * uMaxRadius + wobble;
+  float feather = mix(20.0, 42.0, uRawProgress) * uDpr;
+  float rimWidth = mix(22.0, 44.0, uRawProgress) * uDpr;
 
   // Smooth radial reveal mask: 1 = old snapshot visible, 0 = new theme revealed
   float oldMask = smoothstep(radius - feather, radius + feather, dist);
 
-  // Subtle refractive optical ripple right along the expanding wavefront
-  float waveBand = exp(-pow((dist - radius) / max(1.0, rimWidth), 2.0));
+  // Real wave-normal liquid-prism refraction + secondary trailing ripple
+  float dFront = dist - radius;
+  float waveBand = exp(-pow(dFront / max(1.0, rimWidth), 2.0));
+  float trailWave = exp(-pow((dFront - 36.0 * uDpr) / max(1.0, rimWidth * 1.35), 2.0)) * 0.45;
   float env = sin(clamp(uRawProgress, 0.0, 1.0) * 3.14159265);
-  float refractPx = waveBand * env * 6.5 * uDpr * oldMask;
-  vec2 sampleUv = clamp(vUv - (dir * refractPx) / max(uResolution, vec2(1.0)), 0.0, 1.0);
+  float waveNormal = (waveBand * cos((dFront / max(1.0, rimWidth)) * 2.2) + trailWave * 0.6) * env;
 
-  vec4 oldSample = texture(uOldTex, sampleUv);
-  float oldAlpha = oldSample.a * oldMask;
+  float refractPx = waveNormal * 18.0 * uDpr * smoothstep(0.02, 0.45, oldMask);
+  vec2 baseUv = clamp(vUv - (dir * refractPx) / max(uResolution, vec2(1.0)), 0.001, 0.999);
 
-  // Quiet crystalline rim shimmer tinted softly by new --primary
-  float rimGlow = waveBand * env * 0.36;
-  vec3 rimColor = mix(vec3(1.0), uAccent, 0.52);
+  // Warm orange / red / pink spectral chromatic dispersion along the curved wavefront
+  float dispPx = (waveBand + trailWave * 0.5) * env * 8.5 * uDpr * smoothstep(0.01, 0.35, oldMask);
+  vec2 dispUv = (dir * dispPx) / max(uResolution, vec2(1.0));
+  vec4 sR = texture(uOldTex, clamp(baseUv + dispUv * 1.15, 0.001, 0.999));
+  vec4 sG = texture(uOldTex, baseUv);
+  vec4 sB = texture(uOldTex, clamp(baseUv - dispUv * 1.05, 0.001, 0.999));
+  vec3 oldRgb = vec3(sR.r, sG.g, sB.b);
+  float oldAlpha = sG.a * oldMask;
 
-  // Premultiplied alpha output for crisp zero-fringe compositing
-  vec3 outRgb = oldSample.rgb * oldAlpha + rimColor * rimGlow;
-  float outA = clamp(oldAlpha + rimGlow * 0.65, 0.0, 1.0);
-  fragColor = vec4(outRgb, outA);
+  // Glowing hot-coral meniscus highlight shifting Orange -> Coral-Red -> Sakura-Pink (seamless 360°)
+  float meniscusCore = exp(-pow(dFront / max(1.0, 11.0 * uDpr), 2.0)) * env;
+  float prismPhase = 0.5 + 0.5 * sin(angle * 2.0 + uRawProgress * 4.2);
+  vec3 prismCol = warmPrism(prismPhase);
+  vec3 hotMeniscus = mix(prismCol, vec3(1.0, 0.95, 0.90), meniscusCore * 0.55);
+
+  float outerHalo = waveBand * env * 0.54;
+  float sharpCrest = meniscusCore * 0.68;
+  vec3 rimLight = prismCol * outerHalo + hotMeniscus * sharpCrest;
+
+  // Premultiplied alpha output for silky zero-fringe compositing
+  vec3 outRgb = oldRgb * oldAlpha + rimLight;
+  float outA = clamp(oldAlpha + outerHalo * 0.72 + sharpCrest * 0.82, 0.0, 1.0);
+  fragColor = vec4(min(outRgb, vec3(outA)), outA);
 }
 `;
 
@@ -183,7 +211,9 @@ export function runThemeRipple({
     let program = null;
     let quad = null;
     let oldTex = null;
-    let accentRgb = [0.36, 0.52, 0.92];
+    let primaryRgb = [0.86, 0.33, 0.34];
+    let orangeRgb = [1.0, 0.56, 0.28];
+    let pinkRgb = [0.98, 0.34, 0.58];
 
     const cleanup = () => {
       if (finished) return;
@@ -254,7 +284,9 @@ export function runThemeRipple({
       program.set1f('uProgress', eased);
       program.set1f('uRawProgress', rawProgress);
       program.set1f('uDpr', dpr);
-      program.set3fv('uAccent', accentRgb);
+      program.set3fv('uPrimary', primaryRgb);
+      program.set3fv('uAccentOrange', orangeRgb);
+      program.set3fv('uAccentPink', pinkRgb);
       quad.draw();
     };
 
@@ -292,7 +324,9 @@ export function runThemeRipple({
           applied = true;
           safeApply();
         }
-        accentRgb = resolveCssColorRGB('var(--primary)', [0.36, 0.52, 0.92]);
+        primaryRgb = resolveCssColorRGB('var(--primary)', [0.86, 0.33, 0.34]);
+        orangeRgb = resolveCssColorRGB('var(--accent-orange)', [1.0, 0.56, 0.28]);
+        pinkRgb = resolveCssColorRGB('var(--accent-pink)', [0.98, 0.34, 0.58]);
         startAnimation();
       }, 0);
     };

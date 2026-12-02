@@ -2,36 +2,45 @@
 
 :root,
 [data-theme="light"] {
-  --hue: 250;
+  --hue: 12;
 
-  /* OKLCH Single-Hue Surface Ladder (Zero Border-Hell) */
-  --page-bg: oklch(0.955 0.012 var(--hue));
+  /* Warm Orange / Red / Pink OKLCH Tri-Tone Surface Ladder (Zero Border-Hell) */
+  --page-bg: oklch(0.968 0.015 var(--hue));
   --card-bg: #ffffff;
-  --card-bg-hover: oklch(0.988 0.005 var(--hue));
-  --surface-subtle: oklch(0.968 0.01 var(--hue));
-  --header-bg: color-mix(in oklch, var(--card-bg) 82%, transparent);
+  --card-bg-hover: oklch(0.992 0.008 var(--hue));
+  --surface-subtle: oklch(0.962 0.018 var(--hue));
+  --header-bg: color-mix(in oklch, color-mix(in oklch, #ffffff 78%, oklch(0.97 0.025 calc(var(--hue) + 18)) 22%) 82%, transparent);
 
-  /* Accent Ladder */
-  --primary: oklch(0.59 0.165 var(--hue));
-  --primary-hover: oklch(0.52 0.175 var(--hue));
+  /* Tri-Tone Orange -> Coral-Red -> Sakura-Pink Accent Ladder */
+  --primary: oklch(0.59 0.215 var(--hue));
+  --primary-hover: oklch(0.53 0.225 var(--hue));
+  --accent-orange: oklch(0.69 0.195 calc(var(--hue) + 32));
+  --accent-pink: oklch(0.64 0.225 calc(var(--hue) - 22));
+  --accent-gradient: linear-gradient(135deg, var(--accent-orange) 0%, var(--primary) 52%, var(--accent-pink) 100%);
+  --accent-gradient-soft: linear-gradient(
+    135deg,
+    oklch(0.955 0.042 calc(var(--hue) + 30)) 0%,
+    oklch(0.945 0.048 var(--hue)) 50%,
+    oklch(0.948 0.046 calc(var(--hue) - 20)) 100%
+  );
   --on-primary: #ffffff;
-  --primary-soft: oklch(0.945 0.032 var(--hue));
-  --primary-soft-hover: oklch(0.905 0.052 var(--hue));
-  --primary-muted: oklch(0.74 0.085 var(--hue));
+  --primary-soft: oklch(0.948 0.038 var(--hue));
+  --primary-soft-hover: oklch(0.905 0.068 var(--hue));
+  --primary-muted: oklch(0.72 0.125 var(--hue));
 
-  /* Ink & Hairline Divider */
-  --ink: oklch(0.24 0.015 var(--hue));
-  --ink-2: oklch(0.39 0.014 var(--hue));
-  --ink-muted: oklch(0.48 0.014 var(--hue));
-  --divider: oklch(0.9 0.012 var(--hue));
+  /* Warm Charcoal-Espresso Ink & Hairline Divider */
+  --ink: oklch(0.22 0.02 var(--hue));
+  --ink-2: oklch(0.37 0.018 var(--hue));
+  --ink-muted: oklch(0.47 0.02 var(--hue));
+  --divider: oklch(0.905 0.02 var(--hue));
 
-  /* Code Surfaces (matches Shiki github-dark-default) */
-  --code-bg: #161b22;
-  --code-header-bg: #1d232c;
-  --code-ink: #e6edf3;
-  --code-muted: #8b949e;
+  /* Code Surfaces (Warm Espresso-Obsidian paired with Shiki syntax tokens) */
+  --code-bg: #1c1619;
+  --code-header-bg: #261e22;
+  --code-ink: #f3ecee;
+  --code-muted: #b29fa6;
 
-  /* Radii & Diffuse Shadows */
+  /* Radii & Warm Ambient Optical Shadows */
   --radius-card: 16px;
   --radius-md: 12px;
   --radius-sm: 8px;
@@ -39,15 +48,15 @@
   --radius-pill: 999px;
 
   --shadow-card:
-    0 1px 3px oklch(0.2 0.02 var(--hue) / 0.04),
-    0 4px 16px oklch(0.2 0.02 var(--hue) / 0.025);
+    0 1px 3px oklch(0.32 0.05 var(--hue) / 0.055),
+    0 6px 20px oklch(0.46 0.10 calc(var(--hue) + 8) / 0.055);
   --shadow-card-hover:
-    0 10px 28px oklch(0.32 0.06 var(--hue) / 0.11),
-    0 2px 8px oklch(0.2 0.03 var(--hue) / 0.05);
+    0 14px 34px oklch(0.52 0.16 var(--hue) / 0.16),
+    0 4px 14px oklch(0.58 0.17 calc(var(--hue) - 18) / 0.1);
   --shadow-float:
-    0 8px 28px oklch(0.2 0.03 var(--hue) / 0.1),
-    0 2px 8px oklch(0.2 0.02 var(--hue) / 0.05);
-  --scrim: rgba(15, 23, 42, 0.44);
+    0 10px 30px oklch(0.36 0.08 var(--hue) / 0.12),
+    0 2px 10px oklch(0.42 0.08 calc(var(--hue) - 16) / 0.06);
+  --scrim: rgba(24, 12, 16, 0.48);
 
   /* Layout Metrics */
   --header-height: 64px;
@@ -65,35 +74,48 @@
 }
 
 [data-theme="dark"] {
-  --page-bg: oklch(0.165 0.014 var(--hue));
-  --card-bg: oklch(0.225 0.016 var(--hue));
-  --card-bg-hover: oklch(0.255 0.018 var(--hue));
-  --surface-subtle: oklch(0.198 0.015 var(--hue));
-  --header-bg: color-mix(in oklch, var(--card-bg) 82%, transparent);
+  --page-bg: oklch(0.142 0.018 var(--hue));
+  --card-bg: oklch(0.202 0.022 var(--hue));
+  --card-bg-hover: oklch(0.238 0.028 var(--hue));
+  --surface-subtle: oklch(0.175 0.02 var(--hue));
+  --header-bg: color-mix(in oklch, var(--card-bg) 78%, transparent);
 
-  --primary: oklch(0.74 0.145 var(--hue));
-  --primary-hover: oklch(0.8 0.155 var(--hue));
-  --on-primary: oklch(0.16 0.02 var(--hue));
-  --primary-soft: oklch(0.29 0.038 var(--hue));
-  --primary-soft-hover: oklch(0.34 0.052 var(--hue));
-  --primary-muted: oklch(0.55 0.075 var(--hue));
+  --primary: oklch(0.74 0.195 var(--hue));
+  --primary-hover: oklch(0.80 0.205 var(--hue));
+  --accent-orange: oklch(0.79 0.175 calc(var(--hue) + 30));
+  --accent-pink: oklch(0.75 0.215 calc(var(--hue) - 20));
+  --accent-gradient: linear-gradient(135deg, var(--accent-orange) 0%, var(--primary) 52%, var(--accent-pink) 100%);
+  --accent-gradient-soft: linear-gradient(
+    135deg,
+    oklch(0.28 0.055 calc(var(--hue) + 30)) 0%,
+    oklch(0.27 0.06 var(--hue)) 50%,
+    oklch(0.27 0.058 calc(var(--hue) - 20)) 100%
+  );
+  --on-primary: oklch(0.15 0.02 var(--hue));
+  --primary-soft: oklch(0.275 0.048 var(--hue));
+  --primary-soft-hover: oklch(0.325 0.068 var(--hue));
+  --primary-muted: oklch(0.60 0.12 var(--hue));
 
-  --ink: oklch(0.92 0.008 var(--hue));
-  --ink-2: oklch(0.79 0.01 var(--hue));
-  --ink-muted: oklch(0.62 0.012 var(--hue));
-  --divider: oklch(0.3 0.016 var(--hue));
+  --ink: oklch(0.94 0.01 var(--hue));
+  --ink-2: oklch(0.81 0.014 var(--hue));
+  --ink-muted: oklch(0.65 0.018 var(--hue));
+  --divider: oklch(0.30 0.024 var(--hue));
 
-  --code-bg: #11161d;
-  --code-header-bg: #181e27;
-  --code-ink: #e6edf3;
-  --code-muted: #8b949e;
+  --code-bg: #141013;
+  --code-header-bg: #1d171b;
+  --code-ink: #f3ecee;
+  --code-muted: #b29fa6;
 
-  --shadow-card: none;
+  --shadow-card:
+    0 2px 12px oklch(0.06 0.02 var(--hue) / 0.34);
   --shadow-card-hover:
-    0 12px 32px oklch(0.05 0.025 var(--hue) / 0.42),
-    0 2px 10px oklch(0.38 0.08 var(--hue) / 0.1);
-  --shadow-float: 0 10px 32px oklch(0.04 0.01 var(--hue) / 0.48);
-  --scrim: rgba(5, 8, 15, 0.68);
+    0 16px 38px oklch(0.05 0.03 var(--hue) / 0.56),
+    0 4px 18px oklch(0.55 0.18 var(--hue) / 0.18),
+    0 0 24px oklch(0.58 0.18 calc(var(--hue) - 20) / 0.1);
+  --shadow-float:
+    0 12px 36px oklch(0.05 0.02 var(--hue) / 0.56),
+    0 2px 12px oklch(0.48 0.12 var(--hue) / 0.12);
+  --scrim: rgba(12, 6, 9, 0.72);
 
   color-scheme: dark;
 }

@@ -118,6 +118,10 @@ export function createProgram(gl, vsSource, fsSource) {
       const l = loc(name);
       if (l !== null) gl.uniform2f(l, x, y);
     },
+    set2fv(name, arr) {
+      const l = loc(name);
+      if (l !== null) gl.uniform2fv(l, arr);
+    },
     set3f(name, x, y, z) {
       const l = loc(name);
       if (l !== null) gl.uniform3f(l, x, y, z);
@@ -125,6 +129,14 @@ export function createProgram(gl, vsSource, fsSource) {
     set3fv(name, arr) {
       const l = loc(name);
       if (l !== null) gl.uniform3fv(l, arr);
+    },
+    set4f(name, x, y, z, w) {
+      const l = loc(name);
+      if (l !== null) gl.uniform4f(l, x, y, z, w);
+    },
+    set4fv(name, arr) {
+      const l = loc(name);
+      if (l !== null) gl.uniform4fv(l, arr);
     },
     destroy() {
       gl.deleteProgram(program);

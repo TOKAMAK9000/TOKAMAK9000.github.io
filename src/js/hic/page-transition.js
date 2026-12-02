@@ -1,10 +1,11 @@
-// Restrained, crash-proof Chrome 158 html-in-canvas SPA page transition:
-// optical frost-dissolve & subtle upward light-drift fade (340ms).
-// Strictly viewport-bounded capture + deferred DOM swap outside onpaint.
+// Cinematic liquid-prism glass-curtain SPA page transition (520ms) powered by
+// Chrome 158 native html-in-canvas WebGL2 (`<canvas content="drawable">`).
+// Strictly viewport-bounded capture + deferred DOM swap outside onpaint + clean loseContext().
 
 import {
   canUseHic,
   prefersReducedMotion,
+  resolveCssColorRGB,
   resolveCssColorString,
   sanitizeCaptureClone,
 } from './capability.js';
@@ -18,7 +19,7 @@ import {
   uploadElementTexture,
 } from './gl.js';
 
-const TRANSITION_DURATION_MS = 340;
+const TRANSITION_DURATION_MS = 520;
 
 const PAGE_TRANSITION_FS = `#version 300 es
 precision highp float;
@@ -27,49 +28,81 @@ out vec4 fragColor;
 
 uniform sampler2D uOldTex;
 uniform vec2 uResolution;
-uniform float uProgress; // 0..1 eased
+uniform float uProgress;    // 0..1 eased
+uniform float uRawProgress; // 0..1 linear
 uniform float uDpr;
+uniform vec3 uPrimary;
+uniform vec3 uAccentOrange;
+uniform vec3 uAccentPink;
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.5);
-  return fract(p.x * p.y);
+vec3 warmSunset(float t) {
+  float x = clamp(t, 0.0, 1.0);
+  vec3 c1 = mix(uAccentOrange, uPrimary, smoothstep(0.0, 0.52, x));
+  return mix(c1, uAccentPink, smoothstep(0.45, 1.0, x));
 }
 
 void main() {
-  // Subtle upward light-drift (~18px CSS) as outgoing page gently lifts away
-  float liftCss = uProgress * 18.0;
-  vec2 driftUv = vec2(vUv.x, vUv.y - (liftCss * uDpr) / max(1.0, uResolution.y));
+  // Subtle radial depth zoom (1.0 -> 1.028) + graceful upward light-lift
+  float zoom = 1.0 + uProgress * 0.028;
+  float liftUv = (uProgress * 14.0 * uDpr) / max(1.0, uResolution.y);
+  vec2 zoomedUv = (vUv - 0.5) / zoom + 0.5 - vec2(0.0, liftUv);
 
-  if (driftUv.y < 0.0 || driftUv.y > 1.0) {
+  // Smooth diagonal organic light-curtain sweeping from top-left to bottom-right
+  float wave = sin(vUv.y * 6.8 - uRawProgress * 4.4) * 0.044
+             + cos(vUv.x * 7.6 + uRawProgress * 3.6) * 0.028;
+  float diag = vUv.x * 0.60 + (1.0 - vUv.y) * 0.40 + wave;
+  float front = mix(-0.20, 1.24, uProgress);
+  float feather = 0.135;
+
+  // 1 = outgoing scene visible ahead of curtain, 0 = new live DOM revealed behind
+  float oldMask = smoothstep(front - feather, front + feather, diag);
+  float curtainBand = exp(-pow((diag - front) / 0.088, 2.0));
+  float env = sin(clamp(uRawProgress, 0.0, 1.0) * 3.14159265);
+
+  if (oldMask < 0.002 && curtainBand * env < 0.004) {
     fragColor = vec4(0.0);
     return;
   }
 
-  // Gentle 5-tap optical frost softness growing smoothly with dissolve
-  vec2 blurStep = (vec2(1.0) / max(uResolution, vec2(1.0))) * (uProgress * 3.2 * uDpr);
-  vec4 c0 = texture(uOldTex, driftUv);
-  vec4 c1 = texture(uOldTex, clamp(driftUv + vec2( blurStep.x,  blurStep.y), 0.0, 1.0));
-  vec4 c2 = texture(uOldTex, clamp(driftUv + vec2(-blurStep.x,  blurStep.y), 0.0, 1.0));
-  vec4 c3 = texture(uOldTex, clamp(driftUv + vec2( blurStep.x, -blurStep.y), 0.0, 1.0));
-  vec4 c4 = texture(uOldTex, clamp(driftUv + vec2(-blurStep.x, -blurStep.y), 0.0, 1.0));
-  vec4 frosted = c0 * 0.44 + (c1 + c2 + c3 + c4) * 0.14;
+  // Diagonal liquid-prism glass refraction & RGB spectral fringe along curtain edge
+  vec2 curtainDir = normalize(vec2(0.60, -0.40));
+  float refractPx = curtainBand * env * 18.0 * uDpr;
+  vec2 sampleBase = zoomedUv - (curtainDir * refractPx) / max(uResolution, vec2(1.0));
 
-  // Soft vertical frost-veil dissolve with subtle fine organic grain
-  float grain = (hash21(floor(vUv * uResolution * 0.25)) - 0.5) * 0.06;
-  float veil = clamp(uProgress * 1.18 - (1.0 - vUv.y) * 0.18 + grain, 0.0, 1.0);
-  float alpha = frosted.a * (1.0 - smoothstep(0.0, 1.0, veil));
+  float inBounds = step(0.0, sampleBase.x) * step(sampleBase.x, 1.0)
+                 * step(0.0, sampleBase.y) * step(sampleBase.y, 1.0);
 
-  // Premultiplied alpha output
-  fragColor = vec4(frosted.rgb * alpha, alpha);
+  vec2 dispUv = (curtainDir * curtainBand * env * 8.5 * uDpr) / max(uResolution, vec2(1.0));
+  vec2 blurStep = (vec2(1.0) / max(uResolution, vec2(1.0))) * ((0.5 + curtainBand * 3.0) * uProgress * uDpr);
+
+  vec4 cR = texture(uOldTex, clamp(sampleBase + dispUv, 0.001, 0.999));
+  vec4 cG = texture(uOldTex, clamp(sampleBase, 0.001, 0.999));
+  vec4 cB = texture(uOldTex, clamp(sampleBase - dispUv, 0.001, 0.999));
+  vec4 f1 = texture(uOldTex, clamp(sampleBase + vec2( blurStep.x,  blurStep.y), 0.001, 0.999));
+  vec4 f2 = texture(uOldTex, clamp(sampleBase + vec2(-blurStep.x, -blurStep.y), 0.001, 0.999));
+
+  vec3 prismRgb = vec3(cR.r, cG.g, cB.b);
+  vec3 frostedRgb = mix(prismRgb, (f1.rgb + f2.rgb) * 0.5, curtainBand * 0.36);
+  float baseAlpha = cG.a * oldMask * inBounds * (1.0 - smoothstep(0.88, 1.0, uRawProgress));
+
+  // Warm sunset glass-curtain edge glow (Orange -> Coral-Red -> Sakura-Pink)
+  float edgeCore = exp(-pow((diag - front) / 0.036, 2.0)) * env;
+  float gradT = 0.5 + 0.5 * sin((vUv.x + vUv.y) * 2.8 + uRawProgress * 2.8);
+  vec3 edgeCol = warmSunset(gradT);
+  vec3 hotCore = mix(edgeCol, vec3(1.0, 0.95, 0.90), 0.52);
+
+  float glowA = curtainBand * env * 0.48 + edgeCore * 0.62;
+  vec3 outRgb = frostedRgb * baseAlpha + edgeCol * (curtainBand * env * 0.50) + hotCore * (edgeCore * 0.64);
+  float outA = clamp(baseAlpha + glowA * 0.85, 0.0, 1.0);
+  fragColor = vec4(min(outRgb, vec3(outA)), outA);
 }
 `;
 
 let activeCancel = null;
 
-function easeOutCubic(t) {
+function easeInOutCubic(t) {
   const x = Math.max(0, Math.min(1, t));
-  return 1 - Math.pow(1 - x, 3);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 }
 
 function runCssFallbackTransition(performDomSwap) {
@@ -110,12 +143,13 @@ function buildShellSnapshotSlot(fromShell, viewW, viewH, bgColor) {
     `position:absolute;top:0;left:0;width:${viewW}px;height:${viewH}px;max-height:${viewH}px;` +
     `background:transparent;overflow:hidden;contain:strict;box-sizing:border-box;pointer-events:none;`;
 
-  // Fill page background only below the hero overlap zone so the live hero stays visible above
-  const bgTop = Math.max(0, translateY + 52);
+  // Fill page background with a soft top feather below the hero so the live hero blends cleanly
+  const bgTop = Math.max(0, translateY);
   if (bgTop < viewH) {
     const backdrop = document.createElement('div');
     backdrop.style.cssText =
-      `position:absolute;top:${bgTop}px;left:0;right:0;bottom:0;background:${bgColor};pointer-events:none;`;
+      `position:absolute;top:${bgTop}px;left:0;right:0;bottom:0;` +
+      `background:linear-gradient(to bottom, transparent 0px, ${bgColor} 56px, ${bgColor} 100%);pointer-events:none;`;
     slot.appendChild(backdrop);
   }
 
@@ -176,6 +210,9 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
     let program = null;
     let quad = null;
     let oldTex = null;
+    const primaryRgb = resolveCssColorRGB('var(--primary)', [0.86, 0.33, 0.34]);
+    const orangeRgb = resolveCssColorRGB('var(--accent-orange)', [1.0, 0.56, 0.28]);
+    const pinkRgb = resolveCssColorRGB('var(--accent-pink)', [0.98, 0.34, 0.58]);
 
     const cleanup = () => {
       if (finished) return;
@@ -231,7 +268,7 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
 
     const drawFrame = (rawProgress) => {
       if (finished) return;
-      const eased = easeOutCubic(rawProgress);
+      const eased = easeInOutCubic(rawProgress);
       gl.viewport(0, 0, backingW, backingH);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -241,7 +278,11 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
       program.set1i('uOldTex', 0);
       program.set2f('uResolution', backingW, backingH);
       program.set1f('uProgress', eased);
+      program.set1f('uRawProgress', rawProgress);
       program.set1f('uDpr', dpr);
+      program.set3fv('uPrimary', primaryRgb);
+      program.set3fv('uAccentOrange', orangeRgb);
+      program.set3fv('uAccentPink', pinkRgb);
       quad.draw();
     };
 

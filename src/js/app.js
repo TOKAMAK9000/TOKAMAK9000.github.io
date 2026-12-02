@@ -2,18 +2,21 @@
 // Coordinates OKLCH theme/hue, WenKai reading font, instant Chinese search,
 // taxonomy filters, sticky & mobile TOC, lightbox, SPA router, and Chrome 158 HIC.
 
-import { initHicDebugHook } from './hic/capability.js';
+import { initHicDebugHook, prefersReducedMotion } from './hic/capability.js';
 import { mountHeroStage } from './hic/hero-stage.js';
+import { mountAvatarStage } from './hic/avatar-stage.js';
+import { mountAmbientStage } from './hic/ambient-stage.js';
 import { runThemeRipple } from './hic/theme-ripple.js';
 import { runPageTransition } from './hic/page-transition.js';
 
 const WENKAI_CSS_URL =
   'https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.min.css';
+const HUE_STORAGE_KEY = 'blog.hue.v2';
 
 const DEFAULT_HUE = (() => {
   const attr = document.documentElement.dataset.defaultHue;
   const n = Number(attr);
-  return Number.isFinite(n) ? Math.max(0, Math.min(360, Math.round(n))) : 250;
+  return Number.isFinite(n) ? Math.max(0, Math.min(360, Math.round(n))) : 12;
 })();
 
 const SITE_ROOT_URL = (() => {
@@ -26,6 +29,8 @@ const SITE_ROOT_URL = (() => {
 })();
 
 let heroStage = null;
+let avatarStage = null;
+let ambientStage = null;
 let pageCleanups = [];
 let activeNavAbort = null;
 let currentMountedUrl = window.location.href;
@@ -99,6 +104,12 @@ function normalizePersistentChromeUrls() {
   }
 }
 
+function notifyThemeChange() {
+  heroStage?.onThemeChange();
+  avatarStage?.onThemeChange();
+  ambientStage?.onThemeChange();
+}
+
 function getCurrentHue() {
   const inline = document.documentElement.style.getPropertyValue('--hue').trim();
   const parsed = Number(inline);
@@ -106,7 +117,7 @@ function getCurrentHue() {
     return Math.max(0, Math.min(360, Math.round(parsed)));
   }
   try {
-    const saved = localStorage.getItem('blog.hue');
+    const saved = localStorage.getItem(HUE_STORAGE_KEY);
     if (saved !== null && saved !== '' && Number.isFinite(Number(saved))) {
       return Math.max(0, Math.min(360, Math.round(Number(saved))));
     }
@@ -139,12 +150,12 @@ function initThemeAndHue() {
     const val = Math.max(0, Math.min(360, Math.round(hue)));
     document.documentElement.style.setProperty('--hue', String(val));
     try {
-      localStorage.setItem('blog.hue', String(val));
+      localStorage.setItem(HUE_STORAGE_KEY, String(val));
     } catch {
       // Ignore
     }
     syncHueUi(val);
-    heroStage?.onThemeChange();
+    notifyThemeChange();
   };
 
   syncHueUi(getCurrentHue());
@@ -210,7 +221,7 @@ function initThemeAndHue() {
         } catch {
           // Ignore
         }
-        heroStage?.onThemeChange();
+        notifyThemeChange();
       },
     });
   });
@@ -681,6 +692,15 @@ function initLightbox() {
 }
 
 function unmountCurrentPage() {
+  if (avatarStage) {
+    try {
+      avatarStage.destroy();
+    } catch {
+      // Ignore teardown errors
+    }
+    avatarStage = null;
+  }
+  ambientStage?.setHoveredCardRect(null);
   for (const fn of pageCleanups) {
     try {
       fn();
@@ -978,10 +998,214 @@ function mountTocAndMobileDrawer(shell) {
   updateSpy();
 }
 
+function mountCardOpticalEffects(shell) {
+  const supportsHover = Boolean(
+    window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches
+  );
+  if (!supportsHover || prefersReducedMotion()) return;
+
+  const tiltCards = Array.from(shell.querySelectorAll('.post-card, .profile-card'));
+  const haloCards = Array.from(shell.querySelectorAll('.post-card, .blog-card'));
+  const tiltStates = new Map();
+  let hoveredHaloCard = null;
+  let tiltRafId = 0;
+
+  const pushHaloRect = (card) => {
+    if (!card || !card.isConnected) {
+      ambientStage?.setHoveredCardRect(null);
+      return;
+    }
+    const rect = card.getBoundingClientRect();
+    if (
+      rect.width <= 0 ||
+      rect.height <= 0 ||
+      rect.bottom < -40 ||
+      rect.top > window.innerHeight + 40
+    ) {
+      ambientStage?.setHoveredCardRect(null);
+      return;
+    }
+    // Skip super-tall article body sheets so reading stays crisp and uncluttered
+    if (card.classList.contains('article-sheet') && rect.height > window.innerHeight * 1.25) {
+      ambientStage?.setHoveredCardRect(null);
+      return;
+    }
+    const radius = parseFloat(getComputedStyle(card).borderRadius) || 18;
+    ambientStage?.setHoveredCardRect({
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      radius,
+    });
+  };
+
+  const stepTilt = () => {
+    tiltRafId = 0;
+    let needsMore = false;
+    for (const [card, st] of tiltStates) {
+      const k = st.hovering ? 0.2 : 0.14;
+      st.mx += (st.tMx - st.mx) * k;
+      st.my += (st.tMy - st.my) * k;
+      st.tx += (st.tTx - st.tx) * k;
+      st.ty += (st.tTy - st.ty) * k;
+      st.spot += (st.tSpot - st.spot) * k;
+
+      card.style.setProperty('--mx', `${(st.mx * 100).toFixed(2)}%`);
+      card.style.setProperty('--my', `${(st.my * 100).toFixed(2)}%`);
+      card.style.setProperty('--tilt-x', `${st.tx.toFixed(3)}deg`);
+      card.style.setProperty('--tilt-y', `${st.ty.toFixed(3)}deg`);
+      card.style.setProperty('--spot-opacity', st.spot.toFixed(3));
+
+      const settled =
+        !st.hovering &&
+        Math.abs(st.tx) < 0.015 &&
+        Math.abs(st.ty) < 0.015 &&
+        st.spot < 0.008;
+      if (settled) {
+        card.style.setProperty('--tilt-x', '0deg');
+        card.style.setProperty('--tilt-y', '0deg');
+        card.style.setProperty('--spot-opacity', '0');
+        tiltStates.delete(card);
+      } else {
+        needsMore = true;
+      }
+    }
+    if (needsMore) {
+      tiltRafId = requestAnimationFrame(stepTilt);
+    }
+  };
+
+  const ensureTiltLoop = () => {
+    if (!tiltRafId) tiltRafId = requestAnimationFrame(stepTilt);
+  };
+
+  const getTiltState = (card) => {
+    let st = tiltStates.get(card);
+    if (!st) {
+      st = { mx: 0.5, my: 0.5, tMx: 0.5, tMy: 0.5, tx: 0, ty: 0, tTx: 0, tTy: 0, spot: 0, tSpot: 0, hovering: false };
+      tiltStates.set(card, st);
+    }
+    return st;
+  };
+
+  const tiltSet = new Set(tiltCards);
+  for (const card of haloCards) {
+    const isTilt = tiltSet.has(card);
+    const onMove = (e) => {
+      hoveredHaloCard = card;
+      pushHaloRect(card);
+      if (!isTilt) return;
+      const rect = card.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      const st = getTiltState(card);
+      st.hovering = true;
+      st.tMx = nx;
+      st.tMy = ny;
+      // +-2.4deg X tilt, +-2.8deg Y tilt
+      st.tTx = (0.5 - ny) * 4.8;
+      st.tTy = (nx - 0.5) * 5.6;
+      st.tSpot = 1.0;
+      ensureTiltLoop();
+    };
+    const onLeave = () => {
+      if (hoveredHaloCard === card) {
+        hoveredHaloCard = null;
+        ambientStage?.setHoveredCardRect(null);
+      }
+      if (!isTilt) return;
+      const st = tiltStates.get(card);
+      if (!st) return;
+      st.hovering = false;
+      st.tTx = 0;
+      st.tTy = 0;
+      st.tSpot = 0;
+      ensureTiltLoop();
+    };
+    card.addEventListener('pointerenter', onMove, { passive: true });
+    card.addEventListener('pointermove', onMove, { passive: true });
+    card.addEventListener('pointerleave', onLeave, { passive: true });
+  }
+
+  const onViewportChange = () => {
+    if (hoveredHaloCard) pushHaloRect(hoveredHaloCard);
+  };
+  window.addEventListener('scroll', onViewportChange, { passive: true });
+  window.addEventListener('resize', onViewportChange, { passive: true });
+
+  pageCleanups.push(() => {
+    if (tiltRafId) cancelAnimationFrame(tiltRafId);
+    tiltStates.clear();
+    hoveredHaloCard = null;
+    ambientStage?.setHoveredCardRect(null);
+    window.removeEventListener('scroll', onViewportChange);
+    window.removeEventListener('resize', onViewportChange);
+  });
+}
+
+function mountReadingProgress(shell, pageType) {
+  const bar = document.getElementById('reading-progress');
+  if (!bar) return;
+
+  const resetBar = () => {
+    bar.classList.remove('is-visible');
+    bar.style.setProperty('--read-progress', '0');
+  };
+
+  if (pageType !== 'post') {
+    resetBar();
+    return;
+  }
+
+  const target = shell.querySelector('#article-prose') || shell.querySelector('.article-sheet');
+  let rafId = 0;
+
+  const updateProgress = () => {
+    rafId = 0;
+    let progress = 0;
+    if (target) {
+      const rect = target.getBoundingClientRect();
+      const total = Math.max(1, target.offsetHeight - window.innerHeight * 0.65);
+      const passed = Math.max(0, window.innerHeight * 0.25 - rect.top);
+      progress = Math.max(0, Math.min(1, passed / total));
+    } else {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      progress = Math.max(0, Math.min(1, (window.scrollY || 0) / maxScroll));
+    }
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8) {
+      progress = 1;
+    }
+    bar.style.setProperty('--read-progress', progress.toFixed(4));
+    bar.classList.toggle('is-visible', progress > 0.002 || (window.scrollY || 0) > 16);
+  };
+
+  const onScrollOrResize = () => {
+    if (!rafId) rafId = requestAnimationFrame(updateProgress);
+  };
+
+  window.addEventListener('scroll', onScrollOrResize, { passive: true });
+  window.addEventListener('resize', onScrollOrResize, { passive: true });
+  updateProgress();
+
+  pageCleanups.push(() => {
+    if (rafId) cancelAnimationFrame(rafId);
+    window.removeEventListener('scroll', onScrollOrResize);
+    window.removeEventListener('resize', onScrollOrResize);
+    resetBar();
+  });
+}
+
 function mountCurrentPage() {
   unmountCurrentPage();
   const shell = document.getElementById('page-shell');
   if (!shell) return;
+  const pageType = shell.dataset.pageType || 'home';
+  ambientStage?.setPageMode(pageType);
+  avatarStage = mountAvatarStage(shell);
+  mountCardOpticalEffects(shell);
+  mountReadingProgress(shell, pageType);
   mountTaxonomyFilter(shell);
   mountArticleEnhancements(shell);
   mountTocAndMobileDrawer(shell);
@@ -1193,6 +1417,7 @@ function initGlobalEsc() {
 function boot() {
   initHicDebugHook();
   normalizePersistentChromeUrls();
+  ambientStage = mountAmbientStage();
   heroStage = mountHeroStage();
   initThemeAndHue();
   initMobileNav();
