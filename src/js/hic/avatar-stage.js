@@ -1,12 +1,13 @@
 // Interactive Chrome 158 html-in-canvas WebGL2 avatar stage (Context #2).
 // Wraps `.profile-avatar-wrap img` inside `<canvas content="drawable">`:
 // - Clear fishing-pond bottom-left water-caustic micro-ripple (uv.x < 0.45, uv.y < 0.28)
-// - Hover clear optical sapphire-glass specular reflection streak (100% colorless)
-// - Crisp colorless physical water-drop click ripples & 0.92 dark-mode softening.
+// - Hover Sobel ink-edge 3D studio relighting, sapphire-glass specular streak & single-accent bevel
+// - Crisp physical water-drop click ripples & 0.92 dark-mode softening.
 
 import {
   canUseHic,
   setAvatarActive,
+  resolveCssColorRGB,
 } from './capability.js';
 import {
   FULLSCREEN_VS,
@@ -26,14 +27,20 @@ in vec2 vUv;
 out vec4 fragColor;
 
 uniform sampler2D uDomTex;
+uniform vec2 uResolution;
 uniform float uTime;
 uniform vec2 uMouse;
 uniform float uHover;
 uniform float uIsDark;
+uniform vec3 uPrimary;
 uniform vec4 uRipples[4];
 
 float sq(float x) {
   return x * x;
+}
+
+float safePow(float x, float e) {
+  return x > 0.0 ? pow(x, e) : 0.0;
 }
 
 void main() {
@@ -57,8 +64,8 @@ void main() {
   float waterDecay = exp(-wDist * 4.4);
   vec2 wDir = wDist > 0.001 ? normalize(wd * vec2(1.0, 0.42)) : vec2(1.0, 0.0);
   vec2 waterOffset = wDir * (wave1 + wave2) * waterDecay * waterMask * bobPulse * 0.0040;
-  float waterGlint = pow(max(0.0, wave1), 3.6) * waterDecay * waterMask * bobPulse;
-  float waterShade = pow(max(0.0, -wave1), 2.2) * waterDecay * waterMask * bobPulse;
+  float waterGlint = safePow(max(0.0, wave1), 3.6) * waterDecay * waterMask * bobPulse;
+  float waterShade = safePow(max(0.0, -wave1), 2.2) * waterDecay * waterMask * bobPulse;
 
   // 2. Crisp colorless physical water-drop click ripples (analytical wave slope)
   vec2 interNormal = vec2(0.0);
@@ -101,14 +108,40 @@ void main() {
   col *= (1.0 - waterShade * mix(0.032, 0.025, uIsDark));
   col = mix(col, vec3(1.0), waterGlint * mix(0.36, 0.28, uIsDark));
 
-  // 3. Hover Clear Sapphire-Glass Specular Reflection (tilted colorless optical glass)
+  // 3. Hover 3D Studio Relighting (Sobel ink-edge relief + spotlight + sapphire streak + single-accent bevel)
   if (uHover > 0.001) {
+    // 3a. Mouse-following 3D studio key-light spotlight + subtle Sobel ink-edge relief
+    float md = length(vUv - uMouse);
+    float spotPool = exp(-md * md * 4.6) * uHover;
+    float baseLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col *= 1.0 + spotPool * mix(0.060, 0.092, uIsDark);
+    col += vec3(1.0) * spotPool * mix(0.014, 0.022, uIsDark) * (0.35 + 0.65 * baseLuma);
+
+    vec2 stepUv = (vec2(1.0) / max(uResolution, vec2(1.0))) * 1.25;
+    vec3 lumW = vec3(0.2126, 0.7152, 0.0722);
+    vec4 tL = texture(uDomTex, clamp(sampleUv - vec2(stepUv.x, 0.0), vec2(0.001), vec2(0.999)));
+    vec4 tR = texture(uDomTex, clamp(sampleUv + vec2(stepUv.x, 0.0), vec2(0.001), vec2(0.999)));
+    vec4 tD = texture(uDomTex, clamp(sampleUv - vec2(0.0, stepUv.y), vec2(0.001), vec2(0.999)));
+    vec4 tU = texture(uDomTex, clamp(sampleUv + vec2(0.0, stepUv.y), vec2(0.001), vec2(0.999)));
+    float gx = dot(mix(baseBg, tR.rgb, tR.a), lumW) - dot(mix(baseBg, tL.rgb, tL.a), lumW);
+    float gy = dot(mix(baseBg, tU.rgb, tU.a), lumW) - dot(mix(baseBg, tD.rgb, tD.a), lumW);
+
+    float edgeMask = smoothstep(0.035, 0.24, length(vec2(gx, gy)));
+    vec3 N_ink = normalize(vec3(-gx * 3.2, -gy * 3.2, 1.0));
+    vec3 L_pt = normalize(vec3(uMouse.x - vUv.x, uMouse.y - vUv.y, 0.42));
+    vec3 H_pt = normalize(L_pt + vec3(0.0, 0.0, 1.0));
+    float ndoth = max(0.0, dot(N_ink, H_pt));
+    float inkFalloff = exp(-md * md * 5.8) * uHover;
+    float inkSpec = (safePow(ndoth, 30.0) * 0.40 + safePow(ndoth, 88.0) * 0.52) * edgeMask * inkFalloff;
+    vec3 inkSpecCol = mix(vec3(1.0), uPrimary, 0.16);
+    col = mix(col, inkSpecCol, clamp(inkSpec * mix(0.42, 0.56, uIsDark), 0.0, 0.42));
+
+    // 3b. Sapphire-glass diagonal specular reflection streak (pure optical white, zero rainbow foil)
     vec2 tilt = (uMouse - 0.5) * 0.58;
     float diag = (vUv.x - 0.5 - tilt.x * 0.85) * 0.78 + (vUv.y - 0.5 - tilt.y * 0.85) * 0.62;
     float perp = -(vUv.x - 0.5) * 0.62 + (vUv.y - 0.5) * 0.78;
     float streakEnv = exp(-perp * perp * 1.15);
 
-    // Primary sharp optical window reflection + faint parallel secondary glass reflection
     float mainStreak = exp(-sq((diag - 0.02) / 0.095)) * 0.80;
     float edgeStreak = exp(-sq((diag + 0.145) / 0.032)) * 0.36;
     float ambientShadow = exp(-sq((diag - 0.18) / 0.14)) * (1.0 - uIsDark) * 0.028;
@@ -117,25 +150,31 @@ void main() {
     float glassGlare = (mainStreak + edgeStreak) * streakEnv * uHover * mix(0.28, 0.24, uIsDark);
     col = mix(col, vec3(1.0), clamp(glassGlare, 0.0, 0.36));
 
-    // Delicate colorless directional sapphire-bevel edge glint
+    // 3c. Subtle single-accent uPrimary + optical white edge-bevel catch on cursor-facing side
     float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-    float bevel = 1.0 - smoothstep(0.0, 0.042, edgeDist);
-    vec2 lightDir = normalize((uMouse - 0.5) + vec2(-0.18, 0.26));
-    float dirBias = 0.32 + 0.68 * max(0.0, dot(normalize(vUv - 0.5 + vec2(1e-4)), lightDir));
-    col = mix(col, vec3(1.0), bevel * dirBias * uHover * mix(0.24, 0.18, uIsDark));
+    float bevel = 1.0 - smoothstep(0.0, 0.048, edgeDist);
+    vec2 toCursor = uMouse - 0.5;
+    vec2 lightDir = length(toCursor) > 0.02 ? normalize(toCursor) : normalize(vec2(-0.18, 0.26));
+    vec2 fromCenter = vUv - 0.5;
+    vec2 centerDir = length(fromCenter) > 0.001 ? normalize(fromCenter) : vec2(0.0, 1.0);
+    float dirBias = 0.18 + 0.82 * safePow(max(0.0, dot(centerDir, lightDir)), 1.5);
+    vec3 bevelCol = mix(vec3(1.0), uPrimary, mix(0.38, 0.42, uIsDark) * dirBias);
+    col = mix(col, bevelCol, clamp(bevel * dirBias * uHover * mix(0.32, 0.30, uIsDark), 0.0, 0.42));
+    col = clamp(col, vec3(0.0), vec3(1.0));
   }
 
-  // 4. Crisp colorless physical water-drop specular & refraction contrast
+  // 4. Crisp physical water-drop specular & refraction contrast
   float dropSlope = length(interNormal);
   if (dropSlope > 0.008) {
     vec3 N = normalize(vec3(-interNormal.x * 2.0, -interNormal.y * 2.0, 1.0));
     vec3 L = normalize(vec3(-0.38, 0.60, 0.70));
     vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
     float mask = smoothstep(0.015, 0.14, dropSlope);
-    float spec = pow(max(0.0, dot(N, H)), 48.0) * mask;
+    float spec = safePow(max(0.0, dot(N, H)), 48.0) * mask;
     float backShadow = max(0.0, -dot(interNormal, normalize(vec2(-0.38, 0.60)))) * mask;
     col *= (1.0 - clamp(backShadow * 0.08, 0.0, 0.07));
-    col = mix(col, vec3(1.0), clamp(spec * mix(0.46, 0.42, uIsDark), 0.0, 0.50));
+    vec3 dropSpecCol = mix(vec3(1.0), uPrimary, 0.16);
+    col = mix(col, dropSpecCol, clamp(spec * mix(0.46, 0.42, uIsDark), 0.0, 0.50));
   }
 
   fragColor = vec4(col, 1.0);
@@ -229,6 +268,7 @@ export function mountAvatarStage(root = document) {
   const startTime = performance.now();
 
   let isDark = 0.0;
+  let primary = [0.82, 0.52, 0.14];
 
   let mouseTargetX = 0.5;
   let mouseTargetY = 0.5;
@@ -257,6 +297,10 @@ export function mountAvatarStage(root = document) {
 
   const refreshTokens = () => {
     isDark = document.documentElement.getAttribute('data-theme') === 'dark' ? 1.0 : 0.0;
+    primary = resolveCssColorRGB(
+      'var(--primary)',
+      isDark > 0.5 ? [0.92, 0.72, 0.34] : [0.82, 0.52, 0.14]
+    );
   };
 
   const renderFrame = (now) => {
@@ -264,6 +308,9 @@ export function mountAvatarStage(root = document) {
     mouseX += (mouseTargetX - mouseX) * 0.14;
     mouseY += (mouseTargetY - mouseY) * 0.14;
     hover += (hoverTarget - hover) * 0.12;
+    if (hoverTarget <= 0.001 && hover < 0.001) {
+      hover = 0.0;
+    }
 
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(1.0, 1.0, 1.0, 0.0);
@@ -273,10 +320,12 @@ export function mountAvatarStage(root = document) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, domTex.texture);
     program.set1i('uDomTex', 0);
+    program.set2f('uResolution', canvas.width, canvas.height);
     program.set1f('uTime', (now - startTime) * 0.001);
     program.set2f('uMouse', mouseX, mouseY);
     program.set1f('uHover', hover);
     program.set1f('uIsDark', isDark);
+    program.set3fv('uPrimary', primary);
     program.set4fv('uRipples[0]', rippleData);
     quad.draw();
   };
@@ -378,6 +427,10 @@ export function mountAvatarStage(root = document) {
     if (rect.width <= 0 || rect.height <= 0) return;
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const ny = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+    if (hover <= 0.001 && hoverTarget <= 0.001) {
+      mouseX = nx;
+      mouseY = ny;
+    }
     mouseTargetX = nx;
     mouseTargetY = ny;
     hoverTarget = 1.0;

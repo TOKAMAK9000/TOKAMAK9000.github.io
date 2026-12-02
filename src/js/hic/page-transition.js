@@ -5,6 +5,7 @@
 import {
   canUseHic,
   prefersReducedMotion,
+  resolveCssColorRGB,
   resolveCssColorString,
   sanitizeCaptureClone,
 } from './capability.js';
@@ -30,6 +31,7 @@ uniform vec2 uResolution;
 uniform float uProgress;    // 0..1 eased
 uniform float uRawProgress; // 0..1 linear
 uniform float uDpr;
+uniform vec3 uPrimary;
 
 float sq(float x) {
   return x * x;
@@ -83,13 +85,17 @@ void main() {
 
   float baseAlpha = cG.a * oldMask * inBounds * (1.0 - smoothstep(0.86, 1.0, uRawProgress));
 
-  // Whisper-thin pure colorless glass specular edge (vec3(1.0) at low opacity)
+  // Whisper-thin optical glass specular edge with subtle ~24% single-accent glint on hairline
   float edgeHairline = exp(-sq((diag - front) / 0.018)) * env;
   float edgeLightBias = 0.76 + 0.24 * clamp(vUv.y - vUv.x * 0.25 + 0.2, 0.0, 1.0);
-  float specA = clamp((edgeHairline * 0.22 + glassBand * env * 0.055) * edgeLightBias, 0.0, 0.30);
+  float hairA = edgeHairline * 0.22 * edgeLightBias;
+  float bandA = glassBand * env * 0.055 * edgeLightBias;
+  float specA = clamp(hairA + bandA, 0.0, 0.30);
+  float hairShare = hairA / max(0.0001, hairA + bandA);
+  vec3 specCol = mix(vec3(1.0), uPrimary, 0.24 * hairShare);
 
-  // Porter-Duff src-over of colorless glass edge specular over frosted outgoing scene
-  vec3 outRgb = vec3(specA) + (frostedRgb * baseAlpha) * (1.0 - specA);
+  // Porter-Duff src-over of optical glass edge specular over frosted outgoing scene
+  vec3 outRgb = (specCol * specA) + (frostedRgb * baseAlpha) * (1.0 - specA);
   float outA = clamp(specA + baseAlpha * (1.0 - specA), 0.0, 1.0);
   fragColor = vec4(min(outRgb, vec3(outA)), outA);
 }
@@ -183,6 +189,7 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
     const backingH = Math.max(1, Math.round(viewH * dpr));
     const bgColor =
       getComputedStyle(document.body).backgroundColor || resolveCssColorString('var(--page-bg)', '#f6f6f7');
+    const primary = resolveCssColorRGB('var(--primary)', [0.85, 0.56, 0.18]);
 
     const canvas = document.createElement('canvas');
     canvas.className = 'page-transition-canvas';
@@ -274,6 +281,7 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
       program.set1f('uProgress', eased);
       program.set1f('uRawProgress', rawProgress);
       program.set1f('uDpr', dpr);
+      program.set3fv('uPrimary', primary);
       quad.draw();
     };
 

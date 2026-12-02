@@ -1,7 +1,7 @@
 // Physical Liquid-Glass SDVX hero stage powered by Chrome 158
 // native html-in-canvas WebGL2 (`<canvas content="drawable">`).
-// Pure physical optics: analytical water-glass wave ripples, Snell refraction,
-// slope-only dispersion, clear crystal loupe, and neutral fluid horizon wave.
+// Pure physical optics: real-time Sobel luminance-relief 3D mouse relighting on live DOM,
+// analytical water-glass wave ripples, Snell refraction, convex crystal loupe, and neutral fluid wave.
 
 import {
   canUseHic,
@@ -31,14 +31,20 @@ uniform float uDpr;
 uniform float uTime;
 uniform float uScroll;
 uniform vec2 uMouse;
+uniform vec2 uPointerVel;
 uniform float uPointerActive;
 uniform float uIsDark;
 uniform float uCompact;
 uniform vec3 uPageBg;
+uniform vec3 uPrimary;
 uniform vec4 uRipples[8];
 
 float sq(float x) {
   return x * x;
+}
+
+float safePow(float x, float e) {
+  return x > 0.0 ? pow(x, e) : 0.0;
 }
 
 void main() {
@@ -106,39 +112,51 @@ void main() {
     }
   }
 
-  // Tactile Clear Crystal Loupe (convex optical glass lens centered smoothly at uMouse)
+  // Tactile Convex Crystal Glass Loupe (velocity-damped optical lens centered at uMouse)
   vec2 loupeUvOffset = vec2(0.0);
   vec2 loupeDisp = vec2(0.0);
-  float loupeSpec = 0.0;
+  vec2 loupeNormal = vec2(0.0);
+  float loupeRimSpec = 0.0;
+  float loupeDomeSpec = 0.0;
   float loupeVis = uPointerActive * (1.0 - m2 * 0.85);
-  if (loupeVis > 0.001) {
-    vec2 mPos = vec2(uMouse.x * aspect, uMouse.y);
+  vec2 mPos = vec2(uMouse.x * aspect, uMouse.y);
+  if (loupeVis > 0.002) {
+    vec2 velAspect = vec2(uPointerVel.x * aspect, uPointerVel.y);
+    float velSpeed = min(length(velAspect), 1.4);
     vec2 ld = p - mPos;
-    float r = length(ld);
-    float lensR = mix(0.132, 0.112, uCompact);
+    vec2 ldShaped = ld;
+    if (velSpeed > 0.02) {
+      vec2 vAxis = velAspect / velSpeed;
+      float vComp = dot(ld, vAxis);
+      ldShaped -= vAxis * vComp * (velSpeed * 0.095);
+    }
+    float r = length(ldShaped);
+    float lensR = mix(0.138, 0.116, uCompact) * (1.0 + velSpeed * 0.032);
     float rn = r / lensR;
     if (rn < 1.08) {
-      vec2 lDir = r > 0.0005 ? (ld / r) : vec2(0.0, 1.0);
+      vec2 lDir = r > 0.0005 ? (ldShaped / r) : vec2(0.0, 1.0);
       float dome = smoothstep(1.0, 0.0, rn * rn);
-      float magFactor = 0.105 * dome * dome * loupeVis;
-      float bevelU = (rn - 0.92) / 0.075;
-      float bevelSlope = -2.0 * bevelU * exp(-bevelU * bevelU) * smoothstep(0.55, 0.80, rn) * loupeVis;
+      float magFactor = 0.122 * dome * dome * loupeVis;
+      float bevelU = (rn - 0.915) / 0.072;
+      float bevelSlope = -2.0 * bevelU * exp(-bevelU * bevelU) * smoothstep(0.52, 0.78, rn) * loupeVis;
 
       vec2 ldUv = vec2(ld.x / max(0.35, aspect), ld.y);
       vec2 lDirUv = vec2(lDir.x / max(0.35, aspect), lDir.y);
-      loupeUvOffset = -ldUv * magFactor + lDirUv * bevelSlope * 0.0045;
-      loupeDisp = lDirUv * bevelSlope * 0.0014;
+      loupeUvOffset = -ldUv * magFactor + lDirUv * bevelSlope * 0.0052;
+      loupeDisp = lDirUv * bevelSlope * 0.0017;
+      loupeNormal = lDir * (rn * dome * 0.56 + bevelSlope * 0.42) * loupeVis;
 
-      // Colorless white Fresnel rim specular + subtle overhead glass glaze
-      vec2 keyDir2D = normalize(vec2(-0.46, 0.89));
-      float rimLine = exp(-sq((rn - 0.975) / 0.024));
-      float rimGlow = exp(-sq((rn - 0.965) / 0.055));
-      float topCrescent = pow(max(0.0, dot(lDir, keyDir2D)), 2.4);
-      float bottomBounce = pow(max(0.0, dot(lDir, -keyDir2D)), 3.4) * 0.42;
-      float fresnelRim = rimLine * (0.14 + 0.58 * topCrescent + 0.36 * bottomBounce)
-                       + rimGlow * (0.04 + 0.14 * topCrescent);
-      float domeGlint = smoothstep(0.95, 0.18, rn) * sq(max(0.0, dot(ld / lensR, keyDir2D))) * 0.065;
-      loupeSpec = (fresnelRim * 0.48 + domeGlint) * loupeVis;
+      // Crisp optical Fresnel crescent rim + pure white overhead crystal dome glaze
+      vec2 keyDir2D = normalize(vec2(-0.46, 0.89) + clamp(velAspect * 0.14, vec2(-0.22), vec2(0.22)));
+      float rimLine = exp(-sq((rn - 0.975) / 0.023));
+      float rimGlow = exp(-sq((rn - 0.962) / 0.056));
+      float topCrescent = safePow(max(0.0, dot(lDir, keyDir2D)), 2.2);
+      float bottomBounce = safePow(max(0.0, dot(lDir, -keyDir2D)), 3.2) * 0.44;
+      float fresnelRim = rimLine * (0.16 + 0.62 * topCrescent + 0.38 * bottomBounce)
+                       + rimGlow * (0.045 + 0.16 * topCrescent);
+      float domeGlint = smoothstep(0.95, 0.16, rn) * sq(max(0.0, dot(ldShaped / lensR, keyDir2D))) * 0.078;
+      loupeRimSpec = fresnelRim * 0.52 * loupeVis;
+      loupeDomeSpec = domeGlint * loupeVis;
     }
   }
 
@@ -164,7 +182,56 @@ void main() {
     mix(uPageBg.b, sB.b, sB.a)
   );
 
-  // Colorless directional Blinn-Phong specular glint off tilted liquid normal + loupe glass
+  // Real-time Sobel Luminance-Relief 3D Mouse Relighting on live uDomTex + studio spotlight
+  // Strictly gated on uPointerActive > 0.002 (zero overhead & 100% faithful un-tinted art at rest)
+  if (uPointerActive > 0.002) {
+    vec2 mdVec = p - mPos;
+    float md = length(mdVec);
+    float spotCone = exp(-md * md * 5.2);
+    float spotLift = spotCone * uPointerActive * (1.0 - m2 * 0.65);
+
+    // Clean mouse-following studio spotlight cone (+6%-11% crisp studio light, never washed out)
+    float baseLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col *= 1.0 + spotLift * mix(0.072, 0.095, uIsDark);
+    col += vec3(1.0) * spotLift * mix(0.016, 0.022, uIsDark) * (0.35 + 0.65 * baseLuma);
+
+    // Per-pixel Sobel contour normal + 3D point light Blinn-Phong specular inside cursor radius (~0.28)
+    float reliefMaskZone = smoothstep(0.34, 0.03, md) * uPointerActive * (1.0 - m2 * 0.72);
+    if (reliefMaskZone > 0.002) {
+      vec2 stepUv = (vec2(1.0) / max(uResolution, vec2(1.0))) * 1.4;
+      vec3 lumW = vec3(0.2126, 0.7152, 0.0722);
+      vec4 tL = texture(uDomTex, clamp(sampleUv - vec2(stepUv.x, 0.0), vec2(0.001), vec2(0.999)));
+      vec4 tR = texture(uDomTex, clamp(sampleUv + vec2(stepUv.x, 0.0), vec2(0.001), vec2(0.999)));
+      vec4 tD = texture(uDomTex, clamp(sampleUv - vec2(0.0, stepUv.y), vec2(0.001), vec2(0.999)));
+      vec4 tU = texture(uDomTex, clamp(sampleUv + vec2(0.0, stepUv.y), vec2(0.001), vec2(0.999)));
+      float lL = dot(mix(uPageBg, tL.rgb, tL.a), lumW);
+      float lR = dot(mix(uPageBg, tR.rgb, tR.a), lumW);
+      float lD = dot(mix(uPageBg, tD.rgb, tD.a), lumW);
+      float lU = dot(mix(uPageBg, tU.rgb, tU.a), lumW);
+      float gx = lR - lL;
+      float gy = lU - lD;
+
+      vec3 N_art = normalize(vec3(-gx * 3.8, -gy * 3.8, 1.0));
+      vec3 N_rel = normalize(vec3(N_art.xy - rippleNormal * 1.35 + loupeNormal * 0.85, N_art.z));
+      vec3 L_pt = normalize(vec3(mPos.x - p.x, mPos.y - p.y, 0.34));
+      vec3 H_pt = normalize(L_pt + vec3(0.0, 0.0, 1.0));
+
+      float gradMag = length(vec2(gx, gy));
+      float contourMask = smoothstep(0.024, 0.21, gradMag);
+      float ndoth = max(0.0, dot(N_rel, H_pt));
+      float ptFalloff = exp(-md * md * 11.0) * reliefMaskZone;
+
+      float reliefDiff = clamp((dot(N_rel, L_pt) - L_pt.z) * 1.9, -0.09, 0.16) * contourMask;
+      float artSpec = (safePow(ndoth, 28.0) * 0.44 + safePow(ndoth, 96.0) * 0.62) * contourMask;
+      vec3 artSpecCol = mix(vec3(1.0), uPrimary, 0.18 * smoothstep(0.03, 0.22, md));
+
+      col *= 1.0 + reliefDiff * ptFalloff * 0.85;
+      col = mix(col, artSpecCol, clamp(artSpec * ptFalloff * mix(0.68, 0.78, uIsDark), 0.0, 0.56));
+    }
+    col = clamp(col, vec3(0.0), vec3(1.0));
+  }
+
+  // Directional Blinn-Phong specular glint off tilted liquid ripples + crystal loupe
   float slopeMag = length(rippleNormal);
   if (slopeMag > 0.004) {
     vec3 N = normalize(vec3(-rippleNormal.x * 2.1, -rippleNormal.y * 2.1, 1.0));
@@ -174,29 +241,34 @@ void main() {
     vec3 H1 = normalize(L1 + V);
     vec3 H2 = normalize(L2 + V);
     float waveMask = smoothstep(0.015, 0.12, slopeMag);
-    float spec1 = pow(max(0.0, dot(N, H1)), 44.0) * 0.50 + pow(max(0.0, dot(N, H1)), 140.0) * 0.55;
-    float spec2 = pow(max(0.0, dot(N, H2)), 36.0) * 0.22;
+    float spec1 = safePow(max(0.0, dot(N, H1)), 44.0) * 0.50 + safePow(max(0.0, dot(N, H1)), 140.0) * 0.55;
+    float spec2 = safePow(max(0.0, dot(N, H2)), 36.0) * 0.22;
     float glint = (spec1 + spec2) * waveMask * mix(0.62, 0.74, uIsDark);
-    col = mix(col, vec3(1.0), clamp(glint, 0.0, 0.72));
+    vec3 rippleSpecCol = mix(vec3(1.0), uPrimary, 0.22);
+    col = mix(col, rippleSpecCol, clamp(glint, 0.0, 0.72));
   }
-  if (loupeSpec > 0.001) {
-    col = mix(col, vec3(1.0), clamp(loupeSpec * mix(0.85, 0.78, uIsDark), 0.0, 0.58));
+  if (loupeRimSpec > 0.001 || loupeDomeSpec > 0.001) {
+    vec3 loupeRimCol = mix(vec3(1.0), uPrimary, 0.24);
+    col = mix(col, vec3(1.0), clamp(loupeDomeSpec * mix(0.88, 0.82, uIsDark), 0.0, 0.24));
+    col = mix(col, loupeRimCol, clamp(loupeRimSpec * mix(0.86, 0.80, uIsDark), 0.0, 0.58));
   }
 
   // Smooth 3-layer pure-neutral uPageBg fluid horizon wave (0-1/255 delta into --page-bg)
   col = mix(col, uPageBg, m3 * 0.28);
   col = mix(col, uPageBg, m2 * 0.56);
 
-  // Whisper-thin pure white/silver glass meniscus hairline (0.28 light / 0.10 dark)
-  float menAlpha = mix(0.28, 0.10, uIsDark);
+  // Whisper-thin glass meniscus hairline with subtle single-accent glint directly under mouse
+  float menPtr = uPointerActive * exp(-sq((vUv.x - uMouse.x) * 3.8)) * (1.0 - smoothstep(0.0, 0.55, uMouse.y));
+  vec3 menCol = mix(vec3(1.0), uPrimary, 0.25 * menPtr);
+  float menAlpha = mix(0.28, 0.10, uIsDark) * (1.0 + 0.55 * menPtr);
   float meniscus2 = exp(-sq((py - h2) / 1.15)) * (1.0 - m1);
-  col = mix(col, vec3(1.0), meniscus2 * menAlpha * 0.36);
+  col = mix(col, menCol, clamp(meniscus2 * menAlpha * 0.38, 0.0, 0.45));
 
   float heroAlpha = 1.0 - m1;
-  float meniscus1 = exp(-sq((py - h1) / 1.15)) * smoothstep(h1 - 1.4, h1 + 0.6, py) * menAlpha;
+  float meniscus1 = clamp(exp(-sq((py - h1) / 1.15)) * smoothstep(h1 - 1.4, h1 + 0.6, py) * menAlpha, 0.0, 0.55);
 
-  // Porter-Duff src-over of colorless glass meniscus over heroAlpha
-  vec3 premultRgb = vec3(meniscus1) + (col * heroAlpha) * (1.0 - meniscus1);
+  // Porter-Duff src-over of optical glass meniscus over heroAlpha
+  vec3 premultRgb = (menCol * meniscus1) + (col * heroAlpha) * (1.0 - meniscus1);
   float outA = clamp(meniscus1 + heroAlpha * (1.0 - meniscus1), 0.0, 1.0);
   fragColor = vec4(min(premultRgb, vec3(outA)), outA);
 }
@@ -288,9 +360,11 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
   let rafId = 0;
   let isVisible = true;
   let startTime = performance.now();
+  let lastFrameTime = startTime;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   let pageBg = [0.9647, 0.9647, 0.9686];
+  let primary = [0.82, 0.52, 0.14];
   let isDark = 0.0;
   let isCompact = 0.0;
 
@@ -298,6 +372,8 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
   let pointerTargetY = 0.5;
   let pointerX = 0.5;
   let pointerY = 0.5;
+  let pointerVelX = 0.0;
+  let pointerVelY = 0.0;
   let pointerTargetActive = 0.0;
   let pointerActive = 0.0;
   let scrollRatio = 0.0;
@@ -329,6 +405,10 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
       'var(--page-bg)',
       isDark > 0.5 ? [0.0431, 0.0431, 0.0510] : [0.9647, 0.9647, 0.9686]
     );
+    primary = resolveCssColorRGB(
+      'var(--primary)',
+      isDark > 0.5 ? [0.92, 0.72, 0.34] : [0.82, 0.52, 0.14]
+    );
   };
 
   const updateScroll = () => {
@@ -338,9 +418,25 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
 
   const renderFrame = (now) => {
     if (destroyed || !hasUploaded || canvas.width <= 0 || canvas.height <= 0) return;
-    pointerX += (pointerTargetX - pointerX) * 0.1;
-    pointerY += (pointerTargetY - pointerY) * 0.1;
-    pointerActive += (pointerTargetActive - pointerActive) * 0.09;
+    const prevX = pointerX;
+    const prevY = pointerY;
+    pointerX += (pointerTargetX - pointerX) * 0.12;
+    pointerY += (pointerTargetY - pointerY) * 0.12;
+    pointerActive += (pointerTargetActive - pointerActive) * 0.095;
+    if (pointerTargetActive <= 0.001 && pointerActive < 0.0015) {
+      pointerActive = 0.0;
+    }
+
+    const dt = Math.max(0.004, Math.min(0.05, (now - lastFrameTime) * 0.001));
+    lastFrameTime = now;
+    const instVx = (pointerX - prevX) / dt;
+    const instVy = (pointerY - prevY) / dt;
+    pointerVelX += (instVx - pointerVelX) * 0.16;
+    pointerVelY += (instVy - pointerVelY) * 0.16;
+    if (pointerActive <= 0.0015) {
+      pointerVelX *= 0.82;
+      pointerVelY *= 0.82;
+    }
 
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0.0, 0.0, 0.0, 0.0);
@@ -355,10 +451,12 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
     program.set1f('uTime', (now - startTime) * 0.001);
     program.set1f('uScroll', scrollRatio);
     program.set2f('uMouse', pointerX, pointerY);
+    program.set2f('uPointerVel', pointerVelX, pointerVelY);
     program.set1f('uPointerActive', pointerActive);
     program.set1f('uIsDark', isDark);
     program.set1f('uCompact', isCompact);
     program.set3fv('uPageBg', pageBg);
+    program.set3fv('uPrimary', primary);
     program.set4fv('uRipples[0]', rippleData);
     quad.draw();
   };
@@ -474,6 +572,12 @@ export function mountHeroStage(heroEl = document.querySelector('.site-hero[data-
     if (rect.width <= 0 || rect.height <= 0) return;
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const ny = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+    if (pointerActive <= 0.002 && pointerTargetActive <= 0.001) {
+      pointerX = nx;
+      pointerY = ny;
+      pointerVelX = 0.0;
+      pointerVelY = 0.0;
+    }
     pointerTargetX = nx;
     pointerTargetY = ny;
     pointerTargetActive = 1.0;

@@ -40,7 +40,12 @@ let closeHuePopover = () => {};
 let closeMobileNav = () => {};
 let closeMobileToc = () => {};
 let closeLightbox = () => {};
+let syncNavIndicator = () => {};
 let applyTaxonomyFromUrl = null;
+
+function supportsFineHover() {
+  return Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches);
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -297,6 +302,136 @@ function initMobileNav() {
   window.addEventListener('resize', () => {
     if (window.innerWidth > 768) closeMobileNav();
   });
+}
+
+function initNavIndicator() {
+  const nav = document.querySelector('.site-nav');
+  if (!nav) return;
+
+  let pill = nav.querySelector('.nav-glide-pill');
+  if (!pill) {
+    pill = document.createElement('span');
+    pill.className = 'nav-glide-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    nav.prepend(pill);
+  }
+  nav.classList.add('has-glide-pill');
+
+  let hoveredLink = null;
+  let resizeRafId = 0;
+
+  const movePillTo = (targetLink, { instant = false } = {}) => {
+    if (!targetLink || !nav.contains(targetLink) || nav.offsetWidth === 0) {
+      pill.classList.remove('is-visible');
+      return;
+    }
+    const w = targetLink.offsetWidth;
+    const h = targetLink.offsetHeight;
+    if (w <= 0 || h <= 0) {
+      pill.classList.remove('is-visible');
+      return;
+    }
+    const x = targetLink.offsetLeft;
+    const y = targetLink.offsetTop;
+    const shouldSnap = instant || !pill.classList.contains('is-visible');
+
+    if (shouldSnap) pill.classList.add('is-instant');
+    pill.style.setProperty('--pill-x', `${x.toFixed(1)}px`);
+    pill.style.setProperty('--pill-y', `${y.toFixed(1)}px`);
+    pill.style.setProperty('--pill-w', `${w.toFixed(1)}px`);
+    pill.style.setProperty('--pill-h', `${h.toFixed(1)}px`);
+    if (shouldSnap) {
+      void pill.offsetWidth;
+      pill.classList.remove('is-instant');
+    }
+    pill.classList.add('is-visible');
+  };
+
+  syncNavIndicator = (instant = false) => {
+    if (hoveredLink && !nav.matches(':hover')) hoveredLink = null;
+    const active = nav.querySelector('a.is-active');
+    movePillTo(hoveredLink || active, { instant });
+  };
+
+  nav.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch') return;
+      hoveredLink = link;
+      movePillTo(link);
+    });
+  });
+
+  nav.addEventListener('pointerleave', () => {
+    hoveredLink = null;
+    movePillTo(nav.querySelector('a.is-active'));
+  });
+
+  nav.addEventListener('focusin', (e) => {
+    const link = e.target.closest('a');
+    if (link && nav.contains(link)) movePillTo(link);
+  });
+
+  nav.addEventListener('focusout', (e) => {
+    if (!nav.contains(e.relatedTarget)) {
+      hoveredLink = null;
+      movePillTo(nav.querySelector('a.is-active'));
+    }
+  });
+
+  window.addEventListener(
+    'resize',
+    () => {
+      if (resizeRafId) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        syncNavIndicator(true);
+      });
+    },
+    { passive: true }
+  );
+
+  syncNavIndicator(true);
+  document.fonts?.ready?.then(() => syncNavIndicator(true));
+}
+
+function bindMagneticPull(elements, { maxPull = 2.5 } = {}) {
+  if (!supportsFineHover() || prefersReducedMotion()) return () => {};
+  const list = Array.from(elements || []).filter(Boolean);
+  if (!list.length) return () => {};
+
+  const cleanups = [];
+  for (const el of list) {
+    const onMove = (e) => {
+      if (e.pointerType === 'touch') return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width - 0.5) * 2));
+      const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height - 0.5) * 2));
+      el.classList.add('is-magnetic');
+      el.style.setProperty('--mag-x', `${(nx * maxPull).toFixed(2)}px`);
+      el.style.setProperty('--mag-y', `${(ny * maxPull).toFixed(2)}px`);
+    };
+    const onReset = () => {
+      el.classList.remove('is-magnetic');
+      el.style.setProperty('--mag-x', '0px');
+      el.style.setProperty('--mag-y', '0px');
+    };
+    el.addEventListener('pointerenter', onMove, { passive: true });
+    el.addEventListener('pointermove', onMove, { passive: true });
+    el.addEventListener('pointerleave', onReset, { passive: true });
+    el.addEventListener('pointercancel', onReset, { passive: true });
+    cleanups.push(() => {
+      el.removeEventListener('pointerenter', onMove);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onReset);
+      el.removeEventListener('pointercancel', onReset);
+      onReset();
+    });
+  }
+
+  return () => {
+    for (const fn of cleanups) fn();
+  };
 }
 
 function highlightText(text, terms) {
@@ -1000,17 +1135,29 @@ function mountTocAndMobileDrawer(shell) {
   updateSpy();
 }
 
-function mountCardOpticalEffects(shell) {
-  const supportsHover = Boolean(
-    window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches
-  );
-  if (!supportsHover || prefersReducedMotion()) return;
+const OPTICAL_CARD_SELECTOR =
+  '.post-card, .profile-card, .sidebar-card, .archive-card, .archive-sheet, .about-card, .taxonomy-card, .not-found-card, .pager-card';
+const PROXIMITY_RADIUS = 340;
 
-  const tiltCards = Array.from(shell.querySelectorAll('.post-card, .profile-card'));
-  const haloCards = Array.from(shell.querySelectorAll('.post-card, .blog-card'));
-  const tiltStates = new Map();
+function mountCardOpticalEffects(shell) {
+  if (!supportsFineHover() || prefersReducedMotion()) return;
+
+  const opticalCards = Array.from(shell.querySelectorAll(OPTICAL_CARD_SELECTOR));
+  const tiltSet = new Set(shell.querySelectorAll('.post-card, .profile-card'));
+  const opticalSet = new Set(opticalCards);
+  const haloCards = Array.from(
+    new Set([...opticalCards, ...shell.querySelectorAll('.blog-card')])
+  );
+
+  const cardStates = new Map();
+  const activeProxCards = new Set();
+  const cardListeners = [];
   let hoveredHaloCard = null;
-  let tiltRafId = 0;
+  let opticalRafId = 0;
+  let proxRafId = 0;
+  let hasPointer = false;
+  let ptrX = -9999;
+  let ptrY = -9999;
 
   const pushHaloRect = (card) => {
     if (!card || !card.isConnected) {
@@ -1042,108 +1189,288 @@ function mountCardOpticalEffects(shell) {
     });
   };
 
-  const stepTilt = () => {
-    tiltRafId = 0;
+  const stepOptical = () => {
+    opticalRafId = 0;
     let needsMore = false;
-    for (const [card, st] of tiltStates) {
-      const k = st.hovering ? 0.2 : 0.14;
+    for (const [card, st] of cardStates) {
+      const k = st.hovering ? 0.22 : 0.14;
       st.mx += (st.tMx - st.mx) * k;
       st.my += (st.tMy - st.my) * k;
-      st.tx += (st.tTx - st.tx) * k;
-      st.ty += (st.tTy - st.ty) * k;
       st.spot += (st.tSpot - st.spot) * k;
 
-      card.style.setProperty('--mx', `${(st.mx * 100).toFixed(2)}%`);
-      card.style.setProperty('--my', `${(st.my * 100).toFixed(2)}%`);
-      card.style.setProperty('--tilt-x', `${st.tx.toFixed(3)}deg`);
-      card.style.setProperty('--tilt-y', `${st.ty.toFixed(3)}deg`);
+      card.style.setProperty('--mx', `${st.mx.toFixed(1)}px`);
+      card.style.setProperty('--my', `${st.my.toFixed(1)}px`);
       card.style.setProperty('--spot-opacity', st.spot.toFixed(3));
+
+      if (st.isTilt) {
+        st.tx += (st.tTx - st.tx) * k;
+        st.ty += (st.tTy - st.ty) * k;
+        card.style.setProperty('--tilt-x', `${st.tx.toFixed(3)}deg`);
+        card.style.setProperty('--tilt-y', `${st.ty.toFixed(3)}deg`);
+      }
 
       const settled =
         !st.hovering &&
-        Math.abs(st.tx) < 0.015 &&
-        Math.abs(st.ty) < 0.015 &&
-        st.spot < 0.008;
+        st.spot < 0.008 &&
+        (!st.isTilt || (Math.abs(st.tx) < 0.015 && Math.abs(st.ty) < 0.015));
       if (settled) {
-        card.style.setProperty('--tilt-x', '0deg');
-        card.style.setProperty('--tilt-y', '0deg');
+        if (st.isTilt) {
+          card.style.setProperty('--tilt-x', '0deg');
+          card.style.setProperty('--tilt-y', '0deg');
+        }
         card.style.setProperty('--spot-opacity', '0');
-        tiltStates.delete(card);
+        cardStates.delete(card);
       } else {
         needsMore = true;
       }
     }
     if (needsMore) {
-      tiltRafId = requestAnimationFrame(stepTilt);
+      opticalRafId = requestAnimationFrame(stepOptical);
     }
   };
 
-  const ensureTiltLoop = () => {
-    if (!tiltRafId) tiltRafId = requestAnimationFrame(stepTilt);
+  const ensureOpticalLoop = () => {
+    if (!opticalRafId) opticalRafId = requestAnimationFrame(stepOptical);
   };
 
-  const getTiltState = (card) => {
-    let st = tiltStates.get(card);
+  const getOpticalState = (card, isTilt, initX, initY) => {
+    let st = cardStates.get(card);
     if (!st) {
-      st = { mx: 0.5, my: 0.5, tMx: 0.5, tMy: 0.5, tx: 0, ty: 0, tTx: 0, tTy: 0, spot: 0, tSpot: 0, hovering: false };
-      tiltStates.set(card, st);
+      st = {
+        mx: initX,
+        my: initY,
+        tMx: initX,
+        tMy: initY,
+        tx: 0,
+        ty: 0,
+        tTx: 0,
+        tTy: 0,
+        spot: 0,
+        tSpot: 0,
+        hovering: false,
+        isTilt,
+      };
+      cardStates.set(card, st);
     }
     return st;
   };
 
-  const tiltSet = new Set(tiltCards);
+  const updateProximity = () => {
+    proxRafId = 0;
+    if (!hasPointer) return;
+    const vh = window.innerHeight;
+    for (const card of opticalCards) {
+      if (!card.isConnected || card.hidden || card.style.display === 'none') {
+        if (activeProxCards.has(card)) {
+          card.style.setProperty('--prox-opacity', '0');
+          activeProxCards.delete(card);
+        }
+        continue;
+      }
+      const rect = card.getBoundingClientRect();
+      if (
+        rect.width <= 0 ||
+        rect.height <= 0 ||
+        rect.bottom < -PROXIMITY_RADIUS ||
+        rect.top > vh + PROXIMITY_RADIUS
+      ) {
+        if (activeProxCards.has(card)) {
+          card.style.setProperty('--prox-opacity', '0');
+          activeProxCards.delete(card);
+        }
+        continue;
+      }
+      const dx = ptrX < rect.left ? rect.left - ptrX : ptrX > rect.right ? ptrX - rect.right : 0;
+      const dy = ptrY < rect.top ? rect.top - ptrY : ptrY > rect.bottom ? ptrY - rect.bottom : 0;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= PROXIMITY_RADIUS) {
+        const t = 1 - dist / PROXIMITY_RADIUS;
+        const opacity = Math.min(1, t * t * (3 - 2 * t) * 0.92 + (dist === 0 ? 0.08 : 0));
+        card.style.setProperty('--px', `${(ptrX - rect.left).toFixed(1)}px`);
+        card.style.setProperty('--py', `${(ptrY - rect.top).toFixed(1)}px`);
+        card.style.setProperty('--prox-opacity', opacity.toFixed(3));
+        activeProxCards.add(card);
+      } else if (activeProxCards.has(card)) {
+        card.style.setProperty('--prox-opacity', '0');
+        activeProxCards.delete(card);
+      }
+    }
+  };
+
+  const scheduleProximity = () => {
+    if (!proxRafId && hasPointer) {
+      proxRafId = requestAnimationFrame(updateProximity);
+    }
+  };
+
+  const resetAllProximity = () => {
+    hasPointer = false;
+    if (proxRafId) {
+      cancelAnimationFrame(proxRafId);
+      proxRafId = 0;
+    }
+    for (const card of activeProxCards) {
+      card.style.setProperty('--prox-opacity', '0');
+    }
+    activeProxCards.clear();
+    for (const st of cardStates.values()) {
+      st.hovering = false;
+      st.tTx = 0;
+      st.tTy = 0;
+      st.tSpot = 0;
+    }
+    if (cardStates.size) ensureOpticalLoop();
+    if (hoveredHaloCard) {
+      hoveredHaloCard = null;
+      ambientStage?.setHoveredCardRect(null);
+    }
+  };
+
   for (const card of haloCards) {
+    const isOptical = opticalSet.has(card);
     const isTilt = tiltSet.has(card);
     const onMove = (e) => {
+      if (e.pointerType === 'touch') return;
       hoveredHaloCard = card;
       pushHaloRect(card);
-      if (!isTilt) return;
+      if (!isOptical) return;
       const rect = card.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-      const st = getTiltState(card);
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const st = getOpticalState(card, isTilt, px, py);
+      if (!st.hovering && st.spot < 0.02) {
+        st.mx = px;
+        st.my = py;
+      }
       st.hovering = true;
-      st.tMx = nx;
-      st.tMy = ny;
-      // VisionOS physical weight: +-1.5deg X tilt, +-1.8deg Y tilt
-      st.tTx = (0.5 - ny) * 3.0;
-      st.tTy = (nx - 0.5) * 3.6;
+      st.tMx = px;
+      st.tMy = py;
       st.tSpot = 1.0;
-      ensureTiltLoop();
+      if (isTilt) {
+        const nx = Math.max(0, Math.min(1, px / rect.width));
+        const ny = Math.max(0, Math.min(1, py / rect.height));
+        // VisionOS physical weight: +-1.5deg X tilt, +-1.8deg Y tilt
+        st.tTx = (0.5 - ny) * 3.0;
+        st.tTy = (nx - 0.5) * 3.6;
+      }
+      ensureOpticalLoop();
     };
     const onLeave = () => {
       if (hoveredHaloCard === card) {
         hoveredHaloCard = null;
         ambientStage?.setHoveredCardRect(null);
       }
-      if (!isTilt) return;
-      const st = tiltStates.get(card);
+      if (!isOptical) return;
+      const st = cardStates.get(card);
       if (!st) return;
       st.hovering = false;
       st.tTx = 0;
       st.tTy = 0;
       st.tSpot = 0;
-      ensureTiltLoop();
+      ensureOpticalLoop();
     };
     card.addEventListener('pointerenter', onMove, { passive: true });
     card.addEventListener('pointermove', onMove, { passive: true });
     card.addEventListener('pointerleave', onLeave, { passive: true });
+    cardListeners.push({ card, onMove, onLeave });
   }
+
+  const onWindowPointerMove = (e) => {
+    if (e.pointerType === 'touch') return;
+    hasPointer = true;
+    ptrX = e.clientX;
+    ptrY = e.clientY;
+    scheduleProximity();
+  };
 
   const onViewportChange = () => {
     if (hoveredHaloCard) pushHaloRect(hoveredHaloCard);
+    if (hasPointer) scheduleProximity();
   };
+
+  window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
   window.addEventListener('scroll', onViewportChange, { passive: true });
   window.addEventListener('resize', onViewportChange, { passive: true });
+  window.addEventListener('blur', resetAllProximity);
+  document.documentElement.addEventListener('pointerleave', resetAllProximity);
 
   pageCleanups.push(() => {
-    if (tiltRafId) cancelAnimationFrame(tiltRafId);
-    tiltStates.clear();
+    if (opticalRafId) cancelAnimationFrame(opticalRafId);
+    if (proxRafId) cancelAnimationFrame(proxRafId);
+    for (const { card, onMove, onLeave } of cardListeners) {
+      card.removeEventListener('pointerenter', onMove);
+      card.removeEventListener('pointermove', onMove);
+      card.removeEventListener('pointerleave', onLeave);
+    }
+    cardStates.clear();
+    activeProxCards.clear();
     hoveredHaloCard = null;
     ambientStage?.setHoveredCardRect(null);
+    window.removeEventListener('pointermove', onWindowPointerMove);
     window.removeEventListener('scroll', onViewportChange);
     window.removeEventListener('resize', onViewportChange);
+    window.removeEventListener('blur', resetAllProximity);
+    document.documentElement.removeEventListener('pointerleave', resetAllProximity);
+  });
+}
+
+function mountMagneticPull(shell) {
+  const targets = shell.querySelectorAll('.icon-btn, .profile-links a, .post-card-enter');
+  const cleanup = bindMagneticPull(targets, { maxPull: 2.5 });
+  pageCleanups.push(cleanup);
+}
+
+function mountScrollReveal(shell) {
+  if (prefersReducedMotion() || typeof IntersectionObserver !== 'function') return;
+  const candidates = Array.from(
+    shell.querySelectorAll('.post-card, .sidebar-card, .pager-card, .archive-card, .about-card')
+  );
+  if (!candidates.length) return;
+
+  const foldY = window.innerHeight * 0.96;
+  const belowFold = [];
+  for (const el of candidates) {
+    if (el.hidden || el.style.display === 'none') continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 && rect.height <= 0) continue;
+    if (rect.top >= foldY) {
+      belowFold.push(el);
+    }
+  }
+  if (!belowFold.length) return;
+
+  const timers = new Set();
+  for (const el of belowFold) {
+    el.classList.add('is-reveal-pending');
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting && entry.boundingClientRect.top >= window.innerHeight) continue;
+        const el = entry.target;
+        observer.unobserve(el);
+        el.classList.remove('is-reveal-pending');
+        el.classList.add('is-revealed');
+        const t = setTimeout(() => {
+          timers.delete(t);
+          el.classList.remove('is-revealed');
+        }, 420);
+        timers.add(t);
+      }
+    },
+    { rootMargin: '0px 0px -36px 0px', threshold: 0.04 }
+  );
+
+  for (const el of belowFold) {
+    observer.observe(el);
+  }
+
+  pageCleanups.push(() => {
+    observer.disconnect();
+    for (const t of timers) clearTimeout(t);
+    timers.clear();
   });
 }
 
@@ -1206,9 +1533,11 @@ function mountCurrentPage() {
   const pageType = shell.dataset.pageType || 'home';
   ambientStage?.setPageMode(pageType);
   avatarStage = mountAvatarStage(shell);
-  mountCardOpticalEffects(shell);
-  mountReadingProgress(shell, pageType);
   mountTaxonomyFilter(shell);
+  mountScrollReveal(shell);
+  mountCardOpticalEffects(shell);
+  mountMagneticPull(shell);
+  mountReadingProgress(shell, pageType);
   mountArticleEnhancements(shell);
   mountTocAndMobileDrawer(shell);
 }
@@ -1226,6 +1555,7 @@ function syncActiveNav(targetPathname) {
       // Ignore
     }
   });
+  syncNavIndicator(false);
 }
 
 function syncHeroFromDoc(doc) {
@@ -1421,12 +1751,14 @@ function boot() {
   normalizePersistentChromeUrls();
   ambientStage = mountAmbientStage();
   heroStage = mountHeroStage();
+  initNavIndicator();
   initThemeAndHue();
   initMobileNav();
   initSearchModal();
   initLightbox();
   initGlobalEsc();
   initSpaRouter();
+  bindMagneticPull(document.querySelectorAll('.site-header .icon-btn'));
   mountCurrentPage();
 }
 

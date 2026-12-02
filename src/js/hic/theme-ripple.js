@@ -5,6 +5,7 @@
 import {
   canUseHic,
   prefersReducedMotion,
+  resolveCssColorRGB,
   resolveCssColorString,
   sanitizeCaptureClone,
 } from './capability.js';
@@ -32,6 +33,7 @@ uniform float uMaxRadius; // Physical pixels
 uniform float uProgress;  // 0..1 eased
 uniform float uRawProgress;
 uniform float uDpr;
+uniform vec3 uPrimary;
 
 float sq(float x) {
   return x * x;
@@ -72,14 +74,18 @@ void main() {
   vec3 oldRgb = vec3(sR.r, sG.g, sB.b);
   float oldAlpha = sG.a * oldMask;
 
-  // Crisp colorless pure-white glass Fresnel specular crest (ZERO colored flame ring)
+  // Crisp optical glass Fresnel specular crest with subtle ~24% single-accent glint on hairline
   float crest = exp(-sq(dFront / max(1.0, 5.5 * uDpr)));
   float bevelSheen = exp(-sq((dFront - 4.0 * uDpr) / max(1.0, 14.0 * uDpr)));
   float lightCatch = 0.65 + 0.35 * max(0.0, dot(dir, normalize(vec2(-0.45, 0.89))));
-  float specA = clamp((crest * 0.44 + bevelSheen * 0.14) * lightCatch * env, 0.0, 0.60);
+  float crestA = crest * 0.44 * lightCatch * env;
+  float sheenA = bevelSheen * 0.14 * lightCatch * env;
+  float specA = clamp(crestA + sheenA, 0.0, 0.60);
+  float crestShare = crestA / max(0.0001, crestA + sheenA);
+  vec3 specCol = mix(vec3(1.0), uPrimary, 0.24 * crestShare);
 
-  // Porter-Duff src-over of colorless Fresnel specular over old snapshot
-  vec3 outRgb = vec3(specA) + (oldRgb * oldAlpha) * (1.0 - specA);
+  // Porter-Duff src-over of optical glass Fresnel specular over old snapshot
+  vec3 outRgb = (specCol * specA) + (oldRgb * oldAlpha) * (1.0 - specA);
   float outA = clamp(specA + oldAlpha * (1.0 - specA), 0.0, 1.0);
   fragColor = vec4(min(outRgb, vec3(outA)), outA);
 }
@@ -200,6 +206,7 @@ export function runThemeRipple({
     let program = null;
     let quad = null;
     let oldTex = null;
+    let primary = resolveCssColorRGB('var(--primary)', [0.85, 0.56, 0.18]);
 
     const cleanup = () => {
       if (finished) return;
@@ -270,6 +277,7 @@ export function runThemeRipple({
       program.set1f('uProgress', eased);
       program.set1f('uRawProgress', rawProgress);
       program.set1f('uDpr', dpr);
+      program.set3fv('uPrimary', primary);
       quad.draw();
     };
 
@@ -306,6 +314,7 @@ export function runThemeRipple({
         if (!applied) {
           applied = true;
           safeApply();
+          primary = resolveCssColorRGB('var(--primary)', primary);
         }
         startAnimation();
       }, 0);
