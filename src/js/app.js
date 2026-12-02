@@ -11,12 +11,12 @@ import { runPageTransition } from './hic/page-transition.js';
 
 const WENKAI_CSS_URL =
   'https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.min.css';
-const HUE_STORAGE_KEY = 'blog.hue.v2';
+const HUE_STORAGE_KEY = 'blog.hue.v3';
 
 const DEFAULT_HUE = (() => {
   const attr = document.documentElement.dataset.defaultHue;
   const n = Number(attr);
-  return Number.isFinite(n) ? Math.max(0, Math.min(360, Math.round(n))) : 12;
+  return Number.isFinite(n) ? Math.max(0, Math.min(360, Math.round(n))) : 46;
 })();
 
 const SITE_ROOT_URL = (() => {
@@ -142,7 +142,9 @@ function initThemeAndHue() {
     if (slider) slider.value = String(val);
     for (const dot of dots) {
       const dotHue = Number(dot.dataset.hue);
-      dot.classList.toggle('is-active', dotHue === val);
+      const isActive = dotHue === val;
+      dot.classList.toggle('is-active', isActive);
+      dot.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     }
   };
 
@@ -1104,9 +1106,9 @@ function mountCardOpticalEffects(shell) {
       st.hovering = true;
       st.tMx = nx;
       st.tMy = ny;
-      // +-2.4deg X tilt, +-2.8deg Y tilt
-      st.tTx = (0.5 - ny) * 4.8;
-      st.tTy = (nx - 0.5) * 5.6;
+      // VisionOS physical weight: +-1.5deg X tilt, +-1.8deg Y tilt
+      st.tTx = (0.5 - ny) * 3.0;
+      st.tTy = (nx - 0.5) * 3.6;
       st.tSpot = 1.0;
       ensureTiltLoop();
     };

@@ -1,11 +1,10 @@
-// Cinematic liquid-prism glass-curtain SPA page transition (520ms) powered by
+// Sleek Optical Frosted-Glass SPA page transition (420ms) powered by
 // Chrome 158 native html-in-canvas WebGL2 (`<canvas content="drawable">`).
 // Strictly viewport-bounded capture + deferred DOM swap outside onpaint + clean loseContext().
 
 import {
   canUseHic,
   prefersReducedMotion,
-  resolveCssColorRGB,
   resolveCssColorString,
   sanitizeCaptureClone,
 } from './capability.js';
@@ -19,7 +18,7 @@ import {
   uploadElementTexture,
 } from './gl.js';
 
-const TRANSITION_DURATION_MS = 520;
+const TRANSITION_DURATION_MS = 420;
 
 const PAGE_TRANSITION_FS = `#version 300 es
 precision highp float;
@@ -31,69 +30,67 @@ uniform vec2 uResolution;
 uniform float uProgress;    // 0..1 eased
 uniform float uRawProgress; // 0..1 linear
 uniform float uDpr;
-uniform vec3 uPrimary;
-uniform vec3 uAccentOrange;
-uniform vec3 uAccentPink;
 
-vec3 warmSunset(float t) {
-  float x = clamp(t, 0.0, 1.0);
-  vec3 c1 = mix(uAccentOrange, uPrimary, smoothstep(0.0, 0.52, x));
-  return mix(c1, uAccentPink, smoothstep(0.45, 1.0, x));
+float sq(float x) {
+  return x * x;
 }
 
 void main() {
-  // Subtle radial depth zoom (1.0 -> 1.028) + graceful upward light-lift
-  float zoom = 1.0 + uProgress * 0.028;
-  float liftUv = (uProgress * 14.0 * uDpr) / max(1.0, uResolution.y);
+  // Gentle radial depth morph (1.0 -> 1.018) + subtle optical lift
+  float zoom = 1.0 + uProgress * 0.018;
+  float liftUv = (uProgress * 6.0 * uDpr) / max(1.0, uResolution.y);
   vec2 zoomedUv = (vUv - 0.5) / zoom + 0.5 - vec2(0.0, liftUv);
 
-  // Smooth diagonal organic light-curtain sweeping from top-left to bottom-right
-  float wave = sin(vUv.y * 6.8 - uRawProgress * 4.4) * 0.044
-             + cos(vUv.x * 7.6 + uRawProgress * 3.6) * 0.028;
-  float diag = vUv.x * 0.60 + (1.0 - vUv.y) * 0.40 + wave;
-  float front = mix(-0.20, 1.24, uProgress);
-  float feather = 0.135;
+  // Smooth architectural diagonal frosted refraction wipe
+  float wave = sin(vUv.y * 4.2 - uRawProgress * 3.0) * 0.012;
+  float diag = vUv.x * 0.62 + (1.0 - vUv.y) * 0.38 + wave;
+  float front = mix(-0.16, 1.18, uProgress);
+  float feather = 0.11;
 
-  // 1 = outgoing scene visible ahead of curtain, 0 = new live DOM revealed behind
+  // 1 = outgoing scene visible ahead of glass front, 0 = new live DOM revealed behind
   float oldMask = smoothstep(front - feather, front + feather, diag);
-  float curtainBand = exp(-pow((diag - front) / 0.088, 2.0));
+  float glassBand = exp(-sq((diag - front) / 0.072));
   float env = sin(clamp(uRawProgress, 0.0, 1.0) * 3.14159265);
 
-  if (oldMask < 0.002 && curtainBand * env < 0.004) {
+  if (oldMask < 0.002 && glassBand * env < 0.004) {
     fragColor = vec4(0.0);
     return;
   }
 
-  // Diagonal liquid-prism glass refraction & RGB spectral fringe along curtain edge
-  vec2 curtainDir = normalize(vec2(0.60, -0.40));
-  float refractPx = curtainBand * env * 18.0 * uDpr;
-  vec2 sampleBase = zoomedUv - (curtainDir * refractPx) / max(uResolution, vec2(1.0));
+  // Diagonal curved-glass Snell refraction + micro optical dispersion
+  vec2 curtainDir = normalize(vec2(0.62, -0.38));
+  vec2 invRes = vec2(1.0) / max(uResolution, vec2(1.0));
+  float refractPx = glassBand * env * 12.0 * uDpr;
+  vec2 sampleBase = zoomedUv - curtainDir * refractPx * invRes;
 
   float inBounds = step(0.0, sampleBase.x) * step(sampleBase.x, 1.0)
                  * step(0.0, sampleBase.y) * step(sampleBase.y, 1.0);
 
-  vec2 dispUv = (curtainDir * curtainBand * env * 8.5 * uDpr) / max(uResolution, vec2(1.0));
-  vec2 blurStep = (vec2(1.0) / max(uResolution, vec2(1.0))) * ((0.5 + curtainBand * 3.0) * uProgress * uDpr);
-
+  vec2 dispUv = curtainDir * (glassBand * env * 3.4 * uDpr) * invRes;
   vec4 cR = texture(uOldTex, clamp(sampleBase + dispUv, 0.001, 0.999));
   vec4 cG = texture(uOldTex, clamp(sampleBase, 0.001, 0.999));
   vec4 cB = texture(uOldTex, clamp(sampleBase - dispUv, 0.001, 0.999));
-  vec4 f1 = texture(uOldTex, clamp(sampleBase + vec2( blurStep.x,  blurStep.y), 0.001, 0.999));
-  vec4 f2 = texture(uOldTex, clamp(sampleBase + vec2(-blurStep.x, -blurStep.y), 0.001, 0.999));
-
   vec3 prismRgb = vec3(cR.r, cG.g, cB.b);
-  vec3 frostedRgb = mix(prismRgb, (f1.rgb + f2.rgb) * 0.5, curtainBand * 0.36);
-  float baseAlpha = cG.a * oldMask * inBounds * (1.0 - smoothstep(0.88, 1.0, uRawProgress));
 
-  // Warm sunset glass-curtain edge glow (Orange -> Coral-Red -> Sakura-Pink)
-  float edgeCore = exp(-pow((diag - front) / 0.036, 2.0)) * env;
-  float gradT = 0.5 + 0.5 * sin((vUv.x + vUv.y) * 2.8 + uRawProgress * 2.8);
-  vec3 edgeCol = warmSunset(gradT);
-  vec3 hotCore = mix(edgeCol, vec3(1.0, 0.95, 0.90), 0.52);
+  // Crisp 4-tap rotated frosted-glass diffusion along the glass boundary
+  vec2 blurStep = invRes * ((0.6 + glassBand * 3.8) * env * uDpr);
+  vec3 f1 = texture(uOldTex, clamp(sampleBase + vec2( blurStep.x,  blurStep.y), 0.001, 0.999)).rgb;
+  vec3 f2 = texture(uOldTex, clamp(sampleBase + vec2(-blurStep.x, -blurStep.y), 0.001, 0.999)).rgb;
+  vec3 f3 = texture(uOldTex, clamp(sampleBase + vec2(-blurStep.x,  blurStep.y), 0.001, 0.999)).rgb;
+  vec3 f4 = texture(uOldTex, clamp(sampleBase + vec2( blurStep.x, -blurStep.y), 0.001, 0.999)).rgb;
+  vec3 blurRgb = (f1 + f2 + f3 + f4) * 0.25;
+  vec3 frostedRgb = mix(prismRgb, blurRgb, clamp(glassBand * 0.52, 0.0, 0.56));
 
-  float glowA = curtainBand * env * 0.48 + edgeCore * 0.62;
-  vec3 outRgb = frostedRgb * baseAlpha + edgeCol * (curtainBand * env * 0.50) + hotCore * (edgeCore * 0.64);
-  float outA = clamp(baseAlpha + glowA * 0.85, 0.0, 1.0);
+  float baseAlpha = cG.a * oldMask * inBounds * (1.0 - smoothstep(0.86, 1.0, uRawProgress));
+
+  // Whisper-thin pure colorless glass specular edge (vec3(1.0) at low opacity)
+  float edgeHairline = exp(-sq((diag - front) / 0.018)) * env;
+  float edgeLightBias = 0.76 + 0.24 * clamp(vUv.y - vUv.x * 0.25 + 0.2, 0.0, 1.0);
+  float specA = clamp((edgeHairline * 0.22 + glassBand * env * 0.055) * edgeLightBias, 0.0, 0.30);
+
+  // Porter-Duff src-over of colorless glass edge specular over frosted outgoing scene
+  vec3 outRgb = vec3(specA) + (frostedRgb * baseAlpha) * (1.0 - specA);
+  float outA = clamp(specA + baseAlpha * (1.0 - specA), 0.0, 1.0);
   fragColor = vec4(min(outRgb, vec3(outA)), outA);
 }
 `;
@@ -185,7 +182,7 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
     const backingW = Math.max(1, Math.round(viewW * dpr));
     const backingH = Math.max(1, Math.round(viewH * dpr));
     const bgColor =
-      getComputedStyle(document.body).backgroundColor || resolveCssColorString('var(--page-bg)', '#f5f6fa');
+      getComputedStyle(document.body).backgroundColor || resolveCssColorString('var(--page-bg)', '#f6f6f7');
 
     const canvas = document.createElement('canvas');
     canvas.className = 'page-transition-canvas';
@@ -210,9 +207,6 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
     let program = null;
     let quad = null;
     let oldTex = null;
-    const primaryRgb = resolveCssColorRGB('var(--primary)', [0.86, 0.33, 0.34]);
-    const orangeRgb = resolveCssColorRGB('var(--accent-orange)', [1.0, 0.56, 0.28]);
-    const pinkRgb = resolveCssColorRGB('var(--accent-pink)', [0.98, 0.34, 0.58]);
 
     const cleanup = () => {
       if (finished) return;
@@ -280,9 +274,6 @@ export function runPageTransition({ fromShell = null, performDomSwap } = {}) {
       program.set1f('uProgress', eased);
       program.set1f('uRawProgress', rawProgress);
       program.set1f('uDpr', dpr);
-      program.set3fv('uPrimary', primaryRgb);
-      program.set3fv('uAccentOrange', orangeRgb);
-      program.set3fv('uAccentPink', pinkRgb);
       quad.draw();
     };
 

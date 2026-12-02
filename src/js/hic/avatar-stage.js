@@ -1,13 +1,12 @@
 // Interactive Chrome 158 html-in-canvas WebGL2 avatar stage (Context #2).
 // Wraps `.profile-avatar-wrap img` inside `<canvas content="drawable">`:
-// - Living bottom-left fishing-hook water-caustic micro-ripple (uv.x < 0.45, uv.y < 0.28)
-// - Hover warm sunset-orange -> rose-pink holographic sheen & gentle interactive ripples
-// - Dark-mode 0.92 brightness softening + IntersectionObserver auto-pause & zero-leak teardown.
+// - Clear fishing-pond bottom-left water-caustic micro-ripple (uv.x < 0.45, uv.y < 0.28)
+// - Hover clear optical sapphire-glass specular reflection streak (100% colorless)
+// - Crisp colorless physical water-drop click ripples & 0.92 dark-mode softening.
 
 import {
   canUseHic,
   setAvatarActive,
-  resolveCssColorRGB,
 } from './capability.js';
 import {
   FULLSCREEN_VS,
@@ -31,27 +30,22 @@ uniform float uTime;
 uniform vec2 uMouse;
 uniform float uHover;
 uniform float uIsDark;
-uniform vec3 uPrimary;
-uniform vec3 uAccentOrange;
-uniform vec3 uAccentPink;
 uniform vec4 uRipples[4];
 
-vec3 warmSheenColor(float t) {
-  float x = clamp(t, 0.0, 1.0);
-  vec3 a = mix(uAccentOrange, uPrimary, smoothstep(0.0, 0.55, x));
-  return mix(a, uAccentPink, smoothstep(0.45, 1.0, x));
+float sq(float x) {
+  return x * x;
 }
 
 void main() {
-  // Subtle silky micro-zoom on pointer hover (leaves face & doodle razor sharp)
-  float zoom = 1.0 + uHover * 0.032;
-  vec2 zoomCenter = mix(vec2(0.5), uMouse, 0.28);
+  // Subtle silky micro-zoom on pointer hover (leaves face & ink doodle razor sharp)
+  float zoom = 1.0 + uHover * 0.026;
+  vec2 zoomCenter = mix(vec2(0.5), uMouse, 0.24);
   vec2 uv = (vUv - zoomCenter) / zoom + zoomCenter;
 
-  // 1. Living water-caustic micro-ripple strictly inside bottom-left fishing-hook zone
-  //    (uv.x < 0.45, uv.y < 0.28 -> face & upper body stay 100% crisp & undistorted!)
-  float maskX = smoothstep(0.45, 0.29, vUv.x) * smoothstep(0.01, 0.09, vUv.x);
-  float maskY = smoothstep(0.28, 0.15, vUv.y) * smoothstep(0.01, 0.06, vUv.y);
+  // 1. Bespoke clear fishing-pond water-caustic micro-ripple in bottom-left zone
+  //    (uv.x < 0.45, uv.y < 0.28 -> face & upper ink doodle stay 100% sharp & untouched)
+  float maskX = smoothstep(0.45, 0.29, vUv.x) * smoothstep(0.01, 0.08, vUv.x);
+  float maskY = smoothstep(0.28, 0.15, vUv.y) * smoothstep(0.01, 0.05, vUv.y);
   float waterMask = maskX * maskY;
 
   vec2 bobber = vec2(0.225, 0.125);
@@ -62,61 +56,86 @@ void main() {
   float wave2 = sin(wDist * 92.0 - uTime * 3.4 + 1.2) * 0.42;
   float waterDecay = exp(-wDist * 4.4);
   vec2 wDir = wDist > 0.001 ? normalize(wd * vec2(1.0, 0.42)) : vec2(1.0, 0.0);
-  vec2 waterOffset = wDir * (wave1 + wave2) * waterDecay * waterMask * bobPulse * 0.0042;
-  float waterCaustic = pow(max(0.0, wave1), 3.0) * waterDecay * waterMask * bobPulse;
+  vec2 waterOffset = wDir * (wave1 + wave2) * waterDecay * waterMask * bobPulse * 0.0040;
+  float waterGlint = pow(max(0.0, wave1), 3.6) * waterDecay * waterMask * bobPulse;
+  float waterShade = pow(max(0.0, -wave1), 2.2) * waterDecay * waterMask * bobPulse;
 
-  // 2. Interactive pointer hover & click liquid ripples across the avatar
-  vec2 interOffset = vec2(0.0);
-  float interGlow = 0.0;
+  // 2. Crisp colorless physical water-drop click ripples (analytical wave slope)
+  vec2 interNormal = vec2(0.0);
   for (int i = 0; i < 4; i++) {
     vec4 rp = uRipples[i];
     float age = uTime - rp.z;
-    if (age > 0.0 && age < 1.65 && rp.w > 0.001) {
+    if (age > 0.0 && age < 1.55 && rp.w > 0.001) {
       vec2 d = vUv - rp.xy;
       float dist = length(d);
       vec2 dir = dist > 0.001 ? d / dist : vec2(0.0, 1.0);
-      float front = age * 0.72;
-      float band = exp(-pow((dist - front) / (0.075 + age * 0.05), 2.0));
-      float env = smoothstep(0.0, 0.04, age) * exp(-age * 2.1) * band * rp.w;
-      float osc = -sin((dist - front) * 42.0);
-      interOffset += dir * osc * env * 0.0095;
-      interGlow += env * (0.45 + 0.55 * max(0.0, cos((dist - front) * 28.0)));
+      float centerGuard = smoothstep(0.0, 0.018, dist);
+      float front = age * 0.68;
+      float sigma = 0.058 + age * 0.042;
+      float u = (dist - front) / max(0.006, sigma);
+      float gauss = exp(-u * u);
+      float env = smoothstep(0.0, 0.035, age) * exp(-age * 2.15) * rp.w * centerGuard;
+      float dhdu = gauss * (-2.8 * sin(2.8 * u) - 2.0 * u * cos(2.8 * u));
+      interNormal += dir * dhdu * env * 0.34;
     }
   }
 
-  vec2 sampleUv = clamp(uv + waterOffset + clamp(interOffset, vec2(-0.015), vec2(0.015)), vec2(0.001), vec2(0.999));
-  vec4 dom = texture(uDomTex, sampleUv);
-  vec3 baseBg = mix(vec3(1.0), vec3(0.92), uIsDark);
-  vec3 col = mix(baseBg, dom.rgb, dom.a);
+  vec2 interOffset = clamp(interNormal * 0.015, vec2(-0.014), vec2(0.014));
+  vec2 sampleUv = clamp(uv + waterOffset + interOffset, vec2(0.001), vec2(0.999));
+  vec2 dispUv = clamp(interNormal * 0.0024, vec2(-0.003), vec2(0.003));
 
-  // Dark mode gentle 0.92 brightness softening cleanly in shader
+  vec4 sR = texture(uDomTex, clamp(sampleUv + dispUv, vec2(0.001), vec2(0.999)));
+  vec4 sG = texture(uDomTex, sampleUv);
+  vec4 sB = texture(uDomTex, clamp(sampleUv - dispUv, vec2(0.001), vec2(0.999)));
+  vec3 baseBg = mix(vec3(1.0), vec3(0.92), uIsDark);
+  vec3 col = vec3(
+    mix(baseBg.r, sR.r, sR.a),
+    mix(baseBg.g, sG.g, sG.a),
+    mix(baseBg.b, sB.b, sB.a)
+  );
+
+  // Single shader-side 0.92 dark-mode brightness softening
   col *= mix(1.0, 0.92, uIsDark);
 
-  // Delicate fishing-water glint in bottom-left ripple rings
-  vec3 waterTint = mix(vec3(0.98, 0.92, 0.88), mix(uAccentOrange, uAccentPink, 0.45), 0.35);
-  col = mix(col, min(vec3(1.0), col + waterTint * 0.34), waterCaustic * 0.65);
+  // Pure clear sunlight water-glint caustics in bottom-left fishing pond (colorless)
+  col *= (1.0 - waterShade * mix(0.032, 0.025, uIsDark));
+  col = mix(col, vec3(1.0), waterGlint * mix(0.36, 0.28, uIsDark));
 
-  // 3. Silky warm sunset-orange -> rose-pink holographic sheen sweep on hover
+  // 3. Hover Clear Sapphire-Glass Specular Reflection (tilted colorless optical glass)
   if (uHover > 0.001) {
-    float diag = (vUv.x - uMouse.x) * 0.85 + (vUv.y - uMouse.y) * 0.62;
-    float sheenBand = exp(-pow(diag / 0.28, 2.0));
-    float radial = exp(-dot(vUv - uMouse, vUv - uMouse) * 4.2);
-    // Smooth periodic phase (no fract wrap seam!)
-    float prismPhase = 0.5 + 0.5 * sin((vUv.x * 2.2 + vUv.y * 1.5 - uMouse.x * 1.8) + uTime * 0.85);
-    vec3 holoCol = warmSheenColor(prismPhase);
-    float sheenAmt = (sheenBand * 0.58 + radial * 0.42) * uHover;
-    // Tint linework & paper with warm luminous glass sheen without washing out the adorable ink lines
-    col = mix(col, mix(col, holoCol, 0.22) + holoCol * 0.14, sheenAmt * mix(0.62, 0.54, uIsDark));
-    // Soft warm edge rim glow on hover
+    vec2 tilt = (uMouse - 0.5) * 0.58;
+    float diag = (vUv.x - 0.5 - tilt.x * 0.85) * 0.78 + (vUv.y - 0.5 - tilt.y * 0.85) * 0.62;
+    float perp = -(vUv.x - 0.5) * 0.62 + (vUv.y - 0.5) * 0.78;
+    float streakEnv = exp(-perp * perp * 1.15);
+
+    // Primary sharp optical window reflection + faint parallel secondary glass reflection
+    float mainStreak = exp(-sq((diag - 0.02) / 0.095)) * 0.80;
+    float edgeStreak = exp(-sq((diag + 0.145) / 0.032)) * 0.36;
+    float ambientShadow = exp(-sq((diag - 0.18) / 0.14)) * (1.0 - uIsDark) * 0.028;
+
+    col *= (1.0 - ambientShadow * streakEnv * uHover);
+    float glassGlare = (mainStreak + edgeStreak) * streakEnv * uHover * mix(0.28, 0.24, uIsDark);
+    col = mix(col, vec3(1.0), clamp(glassGlare, 0.0, 0.36));
+
+    // Delicate colorless directional sapphire-bevel edge glint
     float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-    float rim = (1.0 - smoothstep(0.0, 0.085, edgeDist)) * uHover;
-    col = mix(col, holoCol, rim * 0.24);
+    float bevel = 1.0 - smoothstep(0.0, 0.042, edgeDist);
+    vec2 lightDir = normalize((uMouse - 0.5) + vec2(-0.18, 0.26));
+    float dirBias = 0.32 + 0.68 * max(0.0, dot(normalize(vUv - 0.5 + vec2(1e-4)), lightDir));
+    col = mix(col, vec3(1.0), bevel * dirBias * uHover * mix(0.24, 0.18, uIsDark));
   }
 
-  // Interactive ripple warm caustic highlight
-  if (interGlow > 0.001) {
-    vec3 ringCol = warmSheenColor(0.5 + 0.5 * sin(vUv.x * 3.6 + vUv.y * 2.4 + uTime * 1.4));
-    col = mix(col, min(vec3(1.0), col + ringCol * 0.42), clamp(interGlow * 0.55, 0.0, 0.65));
+  // 4. Crisp colorless physical water-drop specular & refraction contrast
+  float dropSlope = length(interNormal);
+  if (dropSlope > 0.008) {
+    vec3 N = normalize(vec3(-interNormal.x * 2.0, -interNormal.y * 2.0, 1.0));
+    vec3 L = normalize(vec3(-0.38, 0.60, 0.70));
+    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+    float mask = smoothstep(0.015, 0.14, dropSlope);
+    float spec = pow(max(0.0, dot(N, H)), 48.0) * mask;
+    float backShadow = max(0.0, -dot(interNormal, normalize(vec2(-0.38, 0.60)))) * mask;
+    col *= (1.0 - clamp(backShadow * 0.08, 0.0, 0.07));
+    col = mix(col, vec3(1.0), clamp(spec * mix(0.46, 0.42, uIsDark), 0.0, 0.50));
   }
 
   fragColor = vec4(col, 1.0);
@@ -210,9 +229,6 @@ export function mountAvatarStage(root = document) {
   const startTime = performance.now();
 
   let isDark = 0.0;
-  let primary = [0.86, 0.33, 0.34];
-  let accentOrange = [1.0, 0.56, 0.28];
-  let accentPink = [0.98, 0.34, 0.58];
 
   let mouseTargetX = 0.5;
   let mouseTargetY = 0.5;
@@ -226,6 +242,8 @@ export function mountAvatarStage(root = document) {
     rippleData[i * 4 + 2] = -100.0;
   }
   let rippleCursor = 0;
+  let lastRippleX = -10;
+  let lastRippleY = -10;
   let lastRippleAt = 0;
 
   const seedRipple = (nx, ny, strength) => {
@@ -239,9 +257,6 @@ export function mountAvatarStage(root = document) {
 
   const refreshTokens = () => {
     isDark = document.documentElement.getAttribute('data-theme') === 'dark' ? 1.0 : 0.0;
-    primary = resolveCssColorRGB('var(--primary)', [0.86, 0.33, 0.34]);
-    accentOrange = resolveCssColorRGB('var(--accent-orange)', [1.0, 0.56, 0.28]);
-    accentPink = resolveCssColorRGB('var(--accent-pink)', [0.98, 0.34, 0.58]);
   };
 
   const renderFrame = (now) => {
@@ -262,9 +277,6 @@ export function mountAvatarStage(root = document) {
     program.set2f('uMouse', mouseX, mouseY);
     program.set1f('uHover', hover);
     program.set1f('uIsDark', isDark);
-    program.set3fv('uPrimary', primary);
-    program.set3fv('uAccentOrange', accentOrange);
-    program.set3fv('uAccentPink', accentPink);
     program.set4fv('uRipples[0]', rippleData);
     quad.draw();
   };
@@ -361,7 +373,7 @@ export function mountAvatarStage(root = document) {
     }).catch(() => {});
   }
 
-  const updatePointer = (e, seedHoverRipple = false) => {
+  const updatePointer = (e, mode = 'move') => {
     const rect = wrapEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -370,17 +382,18 @@ export function mountAvatarStage(root = document) {
     mouseTargetY = ny;
     hoverTarget = 1.0;
 
-    if (seedHoverRipple) {
-      const now = performance.now();
-      if (now - lastRippleAt >= 180) {
-        seedRipple(nx, ny, 0.55);
-        lastRippleAt = now;
-      }
+    const now = performance.now();
+    const dist = Math.hypot(nx - lastRippleX, ny - lastRippleY);
+    if (mode === 'enter' || (dist >= 0.24 && now - lastRippleAt >= 260)) {
+      seedRipple(nx, ny, mode === 'enter' ? 0.42 : 0.34);
+      lastRippleX = nx;
+      lastRippleY = ny;
+      lastRippleAt = now;
     }
   };
 
-  const onPointerEnter = (e) => updatePointer(e, true);
-  const onPointerMove = (e) => updatePointer(e, true);
+  const onPointerEnter = (e) => updatePointer(e, 'enter');
+  const onPointerMove = (e) => updatePointer(e, 'move');
   const onPointerDown = (e) => {
     if (e.button !== 0) return;
     const rect = wrapEl.getBoundingClientRect();
@@ -391,6 +404,8 @@ export function mountAvatarStage(root = document) {
     mouseTargetY = ny;
     hoverTarget = 1.0;
     seedRipple(nx, ny, 1.05);
+    lastRippleX = nx;
+    lastRippleY = ny;
     lastRippleAt = performance.now();
   };
   const onPointerLeave = () => {

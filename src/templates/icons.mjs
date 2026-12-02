@@ -35,5 +35,5 @@ export const ICONS = {
 export const FAVICON_DATA_URI =
   'data:image/svg+xml,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ff8a3d"/><stop offset="52%" stop-color="#ff4155"/><stop offset="100%" stop-color="#ff3d8b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><circle cx="32" cy="32" r="19" fill="none" stroke="#ffffff" stroke-width="4.5"/><ellipse cx="32" cy="32" rx="22" ry="9" transform="rotate(-24 32 32)" fill="none" stroke="#ffe4dc" stroke-width="3.5"/><circle cx="32" cy="32" r="4" fill="#ffffff"/></svg>'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#18181b"/><circle cx="32" cy="32" r="19" fill="none" stroke="#ffffff" stroke-width="4.2"/><ellipse cx="32" cy="32" rx="22" ry="9" transform="rotate(-24 32 32)" fill="none" stroke="#d4d4d8" stroke-width="3.2"/><circle cx="32" cy="32" r="4.5" fill="#f05a1a"/></svg>'
   );

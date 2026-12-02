@@ -6,12 +6,9 @@ import { ICONS, FAVICON_DATA_URI } from './icons.mjs';
 import { resolveMediaUrl } from './components.mjs';
 
 const HUE_PRESETS = [
-  { hue: 46, label: '晚霞暖橘' },
-  { hue: 28, label: '炽热朱红' },
-  { hue: 12, label: '落日珊瑚' },
-  { hue: 358, label: '绯红莓果' },
-  { hue: 350, label: '樱花莓粉' },
-  { hue: 332, label: '蔷薇霓粉' },
+  { hue: 46, label: '橙色' },
+  { hue: 25, label: '红色' },
+  { hue: 350, label: '粉色' },
 ];
 
 function renderNavLinks(root, activeNav) {
@@ -31,14 +28,14 @@ function renderNavLinks(root, activeNav) {
 }
 
 function renderAntiFoucScript(defaultHue) {
-  const safeHue = Number.isFinite(Number(defaultHue)) ? Math.round(Number(defaultHue)) : 12;
+  const safeHue = Number.isFinite(Number(defaultHue)) ? Math.round(Number(defaultHue)) : 46;
   return `<script>
 (function(){
   try {
     var d = document.documentElement;
     var t = localStorage.getItem('blog.theme');
     if (t === 'dark' || t === 'light') d.setAttribute('data-theme', t);
-    var h = localStorage.getItem('blog.hue.v2');
+    var h = localStorage.getItem('blog.hue.v3');
     var hueVal = (h !== null && h !== '' && !isNaN(Number(h))) ? Math.max(0, Math.min(360, Math.round(Number(h)))) : ${safeHue};
     d.style.setProperty('--hue', String(hueVal));
     var f = localStorage.getItem('blog.font');
@@ -66,7 +63,7 @@ export function renderPage({
 }) {
   const pageTitle = title ? `${title} · ${site.title}` : site.title;
   const pageDesc = description || site.description;
-  const defaultHue = Number.isFinite(Number(site.defaultHue)) ? Math.round(Number(site.defaultHue)) : 12;
+  const defaultHue = Number.isFinite(Number(site.defaultHue)) ? Math.round(Number(site.defaultHue)) : 46;
   const bannerSrc = resolveMediaUrl(site.resolvedBanner, root);
   const navHtml = renderNavLinks(root, activeNav);
   const resolvedVersion = assetVersion ?? site?.assetVersion ?? null;
@@ -77,7 +74,7 @@ export function renderPage({
 
   const hueDotsHtml = HUE_PRESETS.map(
     (p) =>
-      `<button type="button" class="hue-dot${p.hue === defaultHue ? ' is-active' : ''}" data-hue="${p.hue}" title="${p.label}" aria-label="${p.label}"></button>`
+      `<button type="button" class="hue-dot${p.hue === defaultHue ? ' is-active' : ''}" data-hue="${p.hue}" title="${p.label}" aria-label="${p.label}"><span class="hue-swatch-circle" aria-hidden="true"></span><span class="hue-swatch-label">${p.label}</span></button>`
   ).join('');
 
   return `<!doctype html>
