@@ -17,7 +17,7 @@
 }
 
 .article-sheet {
-  background: var(--card-bg);
+  background-color: var(--card-bg);
   border-radius: var(--radius-card);
   border: 0;
   box-shadow: var(--shadow-card);
@@ -454,7 +454,7 @@ html[data-reading-font="wenkai"] .prose {
   flex-direction: column;
   gap: 6px;
   padding: 18px 22px;
-  background: var(--card-bg);
+  background-color: var(--card-bg);
   border-radius: var(--radius-card);
   border: 0;
   box-shadow: var(--shadow-card);

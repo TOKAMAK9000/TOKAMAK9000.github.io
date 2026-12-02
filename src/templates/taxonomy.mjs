@@ -5,7 +5,7 @@ import { escapeHtml } from '../ssg/markdown.mjs';
 import { renderPage } from './layout.mjs';
 import { renderSidebar, renderPostCard } from './components.mjs';
 
-export function renderTaxonomyPage({ kind, site, posts, categories, tags, root }) {
+export function renderTaxonomyPage({ kind, site, posts, categories, tags, root, assetVersion }) {
   const isCategory = kind === 'categories';
   const heading = isCategory ? '分类' : '标签';
   const items = isCategory ? categories : tags;
@@ -27,7 +27,7 @@ export function renderTaxonomyPage({ kind, site, posts, categories, tags, root }
     <div class="page-container layout-home">
       ${sidebarHtml}
       <section class="main-feed" aria-label="${heading}筛选">
-        <div class="card taxonomy-card" data-taxonomy-kind="${isCategory ? 'category' : 'tag'}">
+        <div class="blog-card taxonomy-card" data-taxonomy-kind="${isCategory ? 'category' : 'tag'}">
           <h1 class="page-heading">${heading}</h1>
           <p class="page-sub">共 ${items.length} 个${heading}，${posts.length} 篇文章。</p>
           <div class="taxonomy-pills">
@@ -53,5 +53,6 @@ export function renderTaxonomyPage({ kind, site, posts, categories, tags, root }
     title: heading,
     description: `按${heading}浏览 ${site.title} 的文章`,
     content,
+    assetVersion,
   });
 }

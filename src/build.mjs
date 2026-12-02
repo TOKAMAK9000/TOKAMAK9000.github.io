@@ -3,6 +3,7 @@
  * Reads site.config.json, content/posts/*.md, content/about.md, content/media/, and content/assets/images/,
  * and emits a clean self-contained static site into dist/.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +39,47 @@ function writeOut(relPath, content) {
   const fullPath = path.join(DIST_DIR, relPath);
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
   fs.writeFileSync(fullPath, content, 'utf8');
+}
+
+function hashFileShort(filePath) {
+  const hash = crypto.createHash('sha256');
+  hash.update(fs.readFileSync(filePath));
+  return hash.digest('hex').slice(0, 8);
+}
+
+function hashDirShort(dirPath) {
+  const hash = crypto.createHash('sha256');
+  const collect = (dir) => {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...collect(full));
+      else if (entry.isFile()) out.push(full);
+    }
+    return out;
+  };
+  const files = collect(dirPath).sort((a, b) =>
+    path.relative(dirPath, a).localeCompare(path.relative(dirPath, b))
+  );
+  for (const file of files) {
+    hash.update(path.relative(dirPath, file).replace(/\\/g, '/'));
+    hash.update('\0');
+    hash.update(fs.readFileSync(file));
+    hash.update('\0');
+  }
+  return hash.digest('hex').slice(0, 8);
+}
+
+function computeAssetVersions() {
+  const stylesDir = path.join(ROOT_DIR, 'src', 'styles');
+  const jsDir = path.join(ROOT_DIR, 'src', 'js');
+  return {
+    tokens: hashFileShort(path.join(stylesDir, 'tokens.css')),
+    layout: hashFileShort(path.join(stylesDir, 'layout.css')),
+    article: hashFileShort(path.join(stylesDir, 'article.css')),
+    app: hashDirShort(jsDir),
+  };
 }
 
 function copyDirRecursive(srcDir, destDir, filterFn = null) {
@@ -219,16 +261,22 @@ export async function build() {
       (name) => name.toLowerCase() !== 'readme.md'
     );
 
+    // Compute content-hash cache-busting versions for CSS & JS assets
+    const assetVersion = computeAssetVersions();
+
     // Render pages
-    writeOut('index.html', renderHomePage({ site, posts, categories, tags, root: './' }));
-    writeOut('archives/index.html', renderArchivesPage({ site, posts, categories, tags, root: '../' }));
+    writeOut('index.html', renderHomePage({ site, posts, categories, tags, root: './', assetVersion }));
+    writeOut(
+      'archives/index.html',
+      renderArchivesPage({ site, posts, categories, tags, root: '../', assetVersion })
+    );
     writeOut(
       'categories/index.html',
-      renderTaxonomyPage({ kind: 'categories', site, posts, categories, tags, root: '../' })
+      renderTaxonomyPage({ kind: 'categories', site, posts, categories, tags, root: '../', assetVersion })
     );
     writeOut(
       'tags/index.html',
-      renderTaxonomyPage({ kind: 'tags', site, posts, categories, tags, root: '../' })
+      renderTaxonomyPage({ kind: 'tags', site, posts, categories, tags, root: '../', assetVersion })
     );
 
     // About page
@@ -244,7 +292,7 @@ export async function build() {
     }
     writeOut(
       'about/index.html',
-      renderAboutPage({ site, posts, categories, tags, aboutTitle, aboutDesc, aboutHtml, root: '../' })
+      renderAboutPage({ site, posts, categories, tags, aboutTitle, aboutDesc, aboutHtml, root: '../', assetVersion })
     );
 
     // Post pages
@@ -254,12 +302,12 @@ export async function build() {
       const nextPost = i < posts.length - 1 ? posts[i + 1] : null;
       writeOut(
         `posts/${post.slug}/index.html`,
-        renderPostPage({ site, post, prevPost, nextPost, root: '../../' })
+        renderPostPage({ site, post, prevPost, nextPost, root: '../../', assetVersion })
       );
     }
 
     // 404, search index, RSS, .nojekyll
-    writeOut('404.html', renderNotFoundPage({ site, root: './' }));
+    writeOut('404.html', renderNotFoundPage({ site, root: './', assetVersion }));
     const searchIndex = posts.map((p) => ({
       slug: p.slug,
       url: `posts/${p.slug}/`,

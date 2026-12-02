@@ -165,8 +165,8 @@ svg {
 }
 
 /* Core Zero-Border Surface Primitive */
-.card {
-  background: var(--card-bg);
+.blog-card {
+  background-color: var(--card-bg);
   border-radius: var(--radius-card);
   border: 0;
   box-shadow: var(--shadow-card);

@@ -6,7 +6,7 @@ import { renderPage } from './layout.mjs';
 import { ICONS } from './icons.mjs';
 import { resolveMediaUrl } from './components.mjs';
 
-export function renderPostPage({ site, post, prevPost, nextPost, root }) {
+export function renderPostPage({ site, post, prevPost, nextPost, root, assetVersion }) {
   const coverSrc = resolveMediaUrl(post.cover, root);
   const tocLinks = post.toc
     .map(
@@ -23,14 +23,14 @@ export function renderPostPage({ site, post, prevPost, nextPost, root }) {
     .join('');
 
   const prevHtml = prevPost
-    ? `<a class="card pager-card" data-dir="prev" href="${root}posts/${prevPost.slug}/">
+    ? `<a class="blog-card pager-card" data-dir="prev" href="${root}posts/${prevPost.slug}/">
          <span class="pager-label">← 上一篇</span>
          <span class="pager-title">${escapeHtml(prevPost.title)}</span>
        </a>`
     : `<div class="pager-placeholder" aria-hidden="true"></div>`;
 
   const nextHtml = nextPost
-    ? `<a class="card pager-card is-next" data-dir="next" href="${root}posts/${nextPost.slug}/">
+    ? `<a class="blog-card pager-card is-next" data-dir="next" href="${root}posts/${nextPost.slug}/">
          <span class="pager-label">下一篇 →</span>
          <span class="pager-title">${escapeHtml(nextPost.title)}</span>
        </a>`
@@ -39,7 +39,7 @@ export function renderPostPage({ site, post, prevPost, nextPost, root }) {
   const content = `
     <div class="page-container layout-post">
       <div class="post-main-col">
-        <article class="card article-sheet">
+        <article class="blog-card article-sheet">
           ${
             coverSrc
               ? `<div class="article-cover-wrap"><img src="${escapeHtml(coverSrc)}" alt="${escapeHtml(post.title)}" decoding="async"></div>`
@@ -114,5 +114,6 @@ ${post.html}
     title: post.title,
     description: post.excerpt,
     content,
+    assetVersion,
   });
 }

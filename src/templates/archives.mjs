@@ -5,7 +5,7 @@ import { escapeHtml } from '../ssg/markdown.mjs';
 import { renderPage } from './layout.mjs';
 import { renderSidebar } from './components.mjs';
 
-export function renderArchivesPage({ site, posts, categories, tags, root }) {
+export function renderArchivesPage({ site, posts, categories, tags, root, assetVersion }) {
   const sidebarHtml = renderSidebar({ site, posts, categories, tags, root });
 
   const byYear = new Map();
@@ -43,7 +43,7 @@ export function renderArchivesPage({ site, posts, categories, tags, root }) {
     <div class="page-container layout-home">
       ${sidebarHtml}
       <section class="main-feed" aria-label="文章归档">
-        <div class="card archive-sheet">
+        <div class="blog-card archive-sheet">
           <h1 class="page-heading">归档</h1>
           <p class="page-sub">目前一共记录了 ${posts.length} 篇文章。</p>
           ${groupsHtml}
@@ -60,5 +60,6 @@ export function renderArchivesPage({ site, posts, categories, tags, root }) {
     title: '归档',
     description: `${site.title} 的全部文章归档`,
     content,
+    assetVersion,
   });
 }

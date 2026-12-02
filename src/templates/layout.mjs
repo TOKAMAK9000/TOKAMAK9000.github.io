@@ -48,6 +48,11 @@ function renderAntiFoucScript(defaultHue) {
 </script>`;
 }
 
+function formatAssetQuery(assetVersion, key) {
+  const version = typeof assetVersion === 'string' ? assetVersion : assetVersion?.[key];
+  return version ? `?v=${encodeURIComponent(String(version))}` : '';
+}
+
 export function renderPage({
   site,
   root,
@@ -57,12 +62,18 @@ export function renderPage({
   title,
   description,
   content,
+  assetVersion = null,
 }) {
   const pageTitle = title ? `${title} · ${site.title}` : site.title;
   const pageDesc = description || site.description;
   const defaultHue = Number.isFinite(Number(site.defaultHue)) ? Math.round(Number(site.defaultHue)) : 250;
   const bannerSrc = resolveMediaUrl(site.resolvedBanner, root);
   const navHtml = renderNavLinks(root, activeNav);
+  const resolvedVersion = assetVersion ?? site?.assetVersion ?? null;
+  const tokensQuery = formatAssetQuery(resolvedVersion, 'tokens');
+  const layoutQuery = formatAssetQuery(resolvedVersion, 'layout');
+  const articleQuery = formatAssetQuery(resolvedVersion, 'article');
+  const appQuery = formatAssetQuery(resolvedVersion, 'app');
 
   const hueDotsHtml = HUE_PRESETS.map(
     (p) =>
@@ -79,9 +90,9 @@ export function renderPage({
   <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
   <link rel="alternate" type="application/rss+xml" title="${escapeHtml(site.title)}" href="${root}rss.xml">
   ${renderAntiFoucScript(defaultHue)}
-  <link rel="stylesheet" href="${root}assets/styles/tokens.css">
-  <link rel="stylesheet" href="${root}assets/styles/layout.css">
-  <link rel="stylesheet" href="${root}assets/styles/article.css">
+  <link rel="stylesheet" href="${root}assets/styles/tokens.css${tokensQuery}">
+  <link rel="stylesheet" href="${root}assets/styles/layout.css${layoutQuery}">
+  <link rel="stylesheet" href="${root}assets/styles/article.css${articleQuery}">
 </head>
 <body>
   <header class="site-header">
@@ -108,10 +119,10 @@ export function renderPage({
       </div>
     </div>
   </header>
-${renderHeroAndRest({ site, root, pageType, heroVariant, bannerSrc, content })}`;
+${renderHeroAndRest({ site, root, pageType, heroVariant, bannerSrc, content, appQuery })}`;
 }
 
-function renderHeroAndRest({ site, root, pageType, heroVariant, bannerSrc, content }) {
+function renderHeroAndRest({ site, root, pageType, heroVariant, bannerSrc, content, appQuery }) {
   const heroOverlay =
     heroVariant === 'home'
       ? `<h1 class="hero-title">${escapeHtml(site.title)}</h1>
@@ -182,7 +193,7 @@ ${content}
     </div>
   </div>
 
-  <script type="module" src="${root}assets/js/app.js"></script>
+  <script type="module" src="${root}assets/js/app.js${appQuery}"></script>
 </body>
 </html>
 `;

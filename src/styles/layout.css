@@ -561,11 +561,12 @@
   top: calc(var(--header-height) + 14px);
 }
 
-.site-sidebar .card {
+.site-sidebar .blog-card {
   border: 0;
 }
 
 .profile-card {
+  background-color: var(--card-bg);
   padding: 14px 16px 16px;
   text-align: center;
 }
@@ -720,6 +721,7 @@
 }
 
 .sidebar-card {
+  background-color: var(--card-bg);
   padding: 15px 16px 16px;
 }
 
@@ -834,7 +836,7 @@
   align-items: stretch;
   gap: 20px;
   padding: 24px 24px 24px 28px;
-  background: var(--card-bg);
+  background-color: var(--card-bg);
   border-radius: var(--radius-card);
   border: 0;
   box-shadow: var(--shadow-card);
@@ -1052,6 +1054,7 @@
 }
 
 .archive-sheet {
+  background-color: var(--card-bg);
   padding: 28px 32px;
   border: 0;
 }
@@ -1163,6 +1166,7 @@
 }
 
 .taxonomy-card {
+  background-color: var(--card-bg);
   padding: 24px 28px;
   border: 0;
 }
@@ -1212,6 +1216,7 @@
 }
 
 .not-found-card {
+  background-color: var(--card-bg);
   padding: 52px 32px;
   text-align: center;
   border: 0;

@@ -4,7 +4,7 @@
 import { renderPage } from './layout.mjs';
 import { renderSidebar, renderPostCard } from './components.mjs';
 
-export function renderHomePage({ site, posts, categories, tags, root }) {
+export function renderHomePage({ site, posts, categories, tags, root, assetVersion }) {
   const sidebarHtml = renderSidebar({ site, posts, categories, tags, root });
   const cardsHtml = posts.map((post) => renderPostCard(post, root)).join('\n');
 
@@ -27,5 +27,6 @@ export function renderHomePage({ site, posts, categories, tags, root }) {
     title: '',
     description: site.description,
     content,
+    assetVersion,
   });
 }

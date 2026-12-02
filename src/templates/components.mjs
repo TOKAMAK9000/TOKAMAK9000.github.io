@@ -33,7 +33,7 @@ export function renderSidebar({ site, posts, categories, tags, root }) {
 
   return `
     <aside class="site-sidebar" aria-label="侧边栏">
-      <div class="card profile-card">
+      <div class="blog-card profile-card">
         <div class="profile-avatar-wrap">
           ${
             avatarSrc
@@ -73,12 +73,12 @@ export function renderSidebar({ site, posts, categories, tags, root }) {
         </div>
       </div>
 
-      <div class="card sidebar-card">
+      <div class="blog-card sidebar-card">
         <h2 class="sidebar-heading">分类</h2>
         <div class="category-list">${categoryRows}</div>
       </div>
 
-      <div class="card sidebar-card">
+      <div class="blog-card sidebar-card">
         <h2 class="sidebar-heading">标签</h2>
         <div class="tag-cloud">${tagPills}</div>
       </div>
@@ -98,7 +98,7 @@ export function renderPostCard(post, root) {
     .join('');
 
   return `
-    <article class="card post-card" data-has-cover="${hasCover ? 'true' : 'false'}" data-category="${escapeHtml(post.category)}" data-tags="${escapeHtml(post.tags.join('|'))}">
+    <article class="blog-card post-card" data-has-cover="${hasCover ? 'true' : 'false'}" data-category="${escapeHtml(post.category)}" data-tags="${escapeHtml(post.tags.join('|'))}">
       <div class="post-card-body">
         <h2 class="post-card-title">
           <a href="${postHref}">${escapeHtml(post.title)}</a>
